@@ -1,42 +1,8 @@
 import { adminClient, jsonResponse, sha256Hex } from "../_shared/db.ts"
-import { corsHeaders, handleCors } from "../_shared/cors.ts"
+import { buildCorsHeaders, handleCors } from "../_shared/cors.ts"
 import { escapeHtml, sendTransactionalEmail } from "../_shared/email.ts"
 import { buildGoogleCalendarUrl } from "../_shared/google-calendar.ts"
-
-async function getSession(req: Request) {
-  const portalSession = req.headers.get("x-portal-session") ?? ""
-  const authHeader = req.headers.get("Authorization") ?? ""
-  const bearerToken = authHeader.startsWith("Bearer ") ? authHeader.slice(7) : ""
-  const token = portalSession || bearerToken
-  if (!token) return null
-
-  const tokenHash = await sha256Hex(token)
-  const { data, error } = await adminClient
-    .from("portal_sessions")
-    .select(`
-      id,
-      expires_at,
-      portal_users (
-        id,
-        nome_completo,
-        email,
-        numero,
-        matricula,
-        metodo_login
-      )
-    `)
-    .eq("session_token_hash", tokenHash)
-    .gt("expires_at", new Date().toISOString())
-    .maybeSingle()
-
-  if (error) throw error
-  if (!data) return null
-
-  const user = Array.isArray(data.portal_users) ? data.portal_users[0] : data.portal_users
-  if (!user) return null
-
-  return { user }
-}
+import { requireSession } from "../_shared/auth.ts"
 
 function formatCourseDate(value: string) {
   return new Intl.DateTimeFormat("pt-BR", {
@@ -91,21 +57,20 @@ async function sendConfirmationEmail(payload: {
 Deno.serve(async (req) => {
   const corsResponse = handleCors(req)
   if (corsResponse) return corsResponse
+  const responseHeaders = buildCorsHeaders(req)
 
   try {
     if (req.method !== "POST") {
-      return jsonResponse({ error: "Metodo nao permitido." }, { status: 405, headers: corsHeaders })
+      return jsonResponse({ error: "Metodo nao permitido." }, { status: 405, headers: responseHeaders })
     }
 
-    const session = await getSession(req)
-    if (!session) {
-      return jsonResponse({ error: "Sessao invalida. Faca login novamente." }, { status: 401, headers: corsHeaders })
-    }
+    const { session, errorResponse } = await requireSession(req, adminClient, responseHeaders, { sha256: sha256Hex })
+    if (errorResponse || !session) return errorResponse
 
     const body = await req.json()
     const courseId = String(body.courseId ?? "").trim()
     if (!courseId) {
-      return jsonResponse({ error: "Curso invalido." }, { status: 400, headers: corsHeaders })
+      return jsonResponse({ error: "Curso invalido." }, { status: 400, headers: responseHeaders })
     }
 
     const { data: course, error: courseError } = await adminClient
@@ -116,11 +81,11 @@ Deno.serve(async (req) => {
 
     if (courseError) throw courseError
     if (!course) {
-      return jsonResponse({ error: "Curso nao encontrado." }, { status: 404, headers: corsHeaders })
+      return jsonResponse({ error: "Curso nao encontrado." }, { status: 404, headers: responseHeaders })
     }
 
     if (course.status === "encerrado") {
-      return jsonResponse({ error: "Vagas encerradas para este curso." }, { status: 400, headers: corsHeaders })
+      return jsonResponse({ error: "Vagas encerradas para este curso." }, { status: 400, headers: responseHeaders })
     }
 
     const courseTitle = String(course.title)
@@ -164,11 +129,11 @@ Deno.serve(async (req) => {
     }
 
     if (enrollmentAttempt.outcome === "duplicate") {
-      return jsonResponse({ error: "Voce ja esta inscrito neste curso." }, { status: 409, headers: corsHeaders })
+      return jsonResponse({ error: "Voce ja esta inscrito neste curso." }, { status: 409, headers: responseHeaders })
     }
 
     if (enrollmentAttempt.outcome === "closed") {
-      return jsonResponse({ error: "Vagas encerradas para este curso." }, { status: 400, headers: corsHeaders })
+      return jsonResponse({ error: "Vagas encerradas para este curso." }, { status: 400, headers: responseHeaders })
     }
 
     const emailResult = await sendConfirmationEmail({
@@ -193,10 +158,10 @@ Deno.serve(async (req) => {
       googleCalendarUrl: calendarUrl,
       emailDelivered: emailResult.delivered,
       emailReason: emailResult.reason,
-    }, { headers: corsHeaders })
+    }, { headers: responseHeaders })
   } catch (error) {
     return jsonResponse({
       error: "Nao foi possivel concluir a inscricao.",
-    }, { status: 500, headers: corsHeaders })
+    }, { status: 500, headers: responseHeaders })
   }
 })

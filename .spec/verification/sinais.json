@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "sinais": {
+    "GLOB_SEM_ARQUIVOS::—::P-002": {
+      "codigo": "GLOB_SEM_ARQUIVOS",
+      "feature": "—",
+      "ref": "P-002",
+      "ocorrencias": 2,
+      "primeiraVez": "2026-12-04T15:09:35.559Z",
+      "ultimaVez": "2026-12-04T15:41:55.802Z",
+      "gitRev": "a246784"
+    },
+    "PRINCIPIO_VIOLADO::—::P-002": {
+      "codigo": "PRINCIPIO_VIOLADO",
+      "feature": "—",
+      "ref": "P-002",
+      "ocorrencias": 2,
+      "primeiraVez": "2026-12-04T16:28:16.960Z",
+      "ultimaVez": "2026-12-04T16:28:16.961Z",
+      "gitRev": "a246784"
+    },
+    "PRINCIPIO_VIOLADO::—::P-003": {
+      "codigo": "PRINCIPIO_VIOLADO",
+      "feature": "—",
+      "ref": "P-003",
+      "ocorrencias": 1,
+      "primeiraVez": "2026-12-04T16:28:16.961Z",
+      "ultimaVez": "2026-12-04T16:28:16.961Z",
+      "gitRev": "a246784"
+    },
+    "PRINCIPIO_VIOLADO::—::P-004": {
+      "codigo": "PRINCIPIO_VIOLADO",
+      "feature": "—",
+      "ref": "P-004",
+      "ocorrencias": 1,
+      "primeiraVez": "2026-12-04T16:28:16.961Z",
+      "ultimaVez": "2026-12-04T16:28:16.961Z",
+      "gitRev": "a246784"
+    },
+    "REVISAO_IMPACTO_PENDENTE::sec-fundacao-hardening-rbac::.spec\\features\\sec-fundacao-hardening-rbac\\governance.json": {
+      "codigo": "REVISAO_IMPACTO_PENDENTE",
+      "feature": "sec-fundacao-hardening-rbac",
+      "ref": ".spec\\features\\sec-fundacao-hardening-rbac\\governance.json",
+      "ocorrencias": 1,
+      "primeiraVez": "2026-12-04T16:38:41.229Z",
+      "ultimaVez": "2026-12-04T16:38:41.231Z",
+      "gitRev": "a246784"
+    }
+  }
+}

@@ -1,2 +1,5 @@
 [functions.portal-auth]
 verify_jwt = false
+
+[functions.portal-enroll]
+verify_jwt = false

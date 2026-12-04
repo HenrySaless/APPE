@@ -1,0 +1,81 @@
+{
+  "feature": "sec-fundacao-hardening-rbac",
+  "timestamp": "2026-12-04T16:38:54.569Z",
+  "gitRev": "a246784",
+  "command": "node --test --test-reporter=tap",
+  "reporter": "tap",
+  "exitCode": 0,
+  "testsParsed": 14,
+  "results": {
+    "AC-001": {
+      "status": "pass",
+      "testName": "AC-001: Revogação de execução pública em funções SECURITY DEFINER @spec:AC-001",
+      "method": "tap"
+    },
+    "AC-002": {
+      "status": "pass",
+      "testName": "AC-002: RLS restritiva e privilégios mínimos em todas as tabelas do portal @spec:AC-002",
+      "method": "tap"
+    },
+    "AC-003": {
+      "status": "pass",
+      "testName": "AC-003: Autorização administrativa validada contra papéis do banco @spec:AC-003",
+      "method": "tap"
+    },
+    "AC-004": {
+      "status": "pass",
+      "testName": "AC-004: Contas suspensas ou anonimizadas são bloqueadas no backend @spec:AC-004",
+      "method": "tap"
+    },
+    "AC-005": {
+      "status": "pass",
+      "testName": "AC-005: Header global exibe Painel do administrador apenas após confirmação do servidor @spec:AC-005",
+      "method": "tap"
+    },
+    "AC-006": {
+      "status": "pass",
+      "testName": "AC-006: Ações administrativas registram auditoria sem dados secretos @spec:AC-006",
+      "method": "tap"
+    },
+    "AC-007": {
+      "status": "pass",
+      "testName": "AC-007: Rate limiting bloqueia excesso de tentativas em endpoints sensíveis @spec:AC-007",
+      "method": "tap"
+    },
+    "AC-008": {
+      "status": "pass",
+      "testName": "AC-008: CORS por allowlist exata e cabeçalho CSP configurado @spec:AC-008",
+      "method": "tap"
+    },
+    "AC-009": {
+      "status": "pass",
+      "testName": "AC-009: Renderização DOM segura sem innerHTML nem onclick inline @spec:AC-009",
+      "method": "tap"
+    },
+    "AC-010": {
+      "status": "pass",
+      "testName": "AC-010: Classificação de mês e filtro Jun+ consistentes em America/Recife @spec:AC-010",
+      "method": "tap"
+    },
+    "AC-011": {
+      "status": "pass",
+      "testName": "AC-011: Catálogo sinaliza indisponibilidade real sem permitir inscrição por fallback estático @spec:AC-011",
+      "method": "tap"
+    },
+    "AC-012": {
+      "status": "pass",
+      "testName": "AC-012: Unificação de cliente HTTP/sessão e limpeza estrutural do index.html @spec:AC-012",
+      "method": "tap"
+    }
+  },
+  "principles": {
+    "P-003": {
+      "status": "pass",
+      "testName": "P-003: Funções privilegiadas e dados privados protegidos no banco @principle:P-003"
+    },
+    "P-004": {
+      "status": "pass",
+      "testName": "P-004: Dados pessoais nunca em log nem HTML inseguro @principle:P-004"
+    }
+  }
+}

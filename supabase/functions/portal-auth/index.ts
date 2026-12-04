@@ -1,6 +1,19 @@
 import { adminClient, jsonResponse, sha256Hex } from "../_shared/db.ts"
-import { corsHeaders, handleCors } from "../_shared/cors.ts"
+import { buildCorsHeaders, handleCors } from "../_shared/cors.ts"
 import { escapeHtml, sendTransactionalEmail } from "../_shared/email.ts"
+import {
+  isAccountActive,
+  loadUserRoles,
+  requireAdmin,
+  requireSession,
+  resolveSession,
+} from "../_shared/auth.ts"
+import { recordAuditLog } from "../_shared/audit.ts"
+import {
+  buildRateLimitResponse,
+  checkRateLimit,
+  extractClientIp,
+} from "../_shared/rate-limit.ts"
 
 const SESSION_DAYS = 7
 const PASSWORD_PATTERN = /^.{6,}$/
@@ -18,6 +31,7 @@ type PortalUser = {
   numero: string
   matricula: string
   metodo_login: string
+  account_status?: string | null
   created_at: string
   updated_at: string
 }
@@ -59,22 +73,11 @@ function isAuthUserAlreadyRegistered(error: unknown) {
     || message.includes("duplicate key")
 }
 
-function getAdminEmails() {
-  return (Deno.env.get("PORTAL_ADMIN_EMAILS") ?? "")
-    .split(",")
-    .map((item) => normalizeEmail(item))
-    .filter(Boolean)
-}
-
-function isAdminEmail(email?: string | null) {
-  if (!email) return false
-  return getAdminEmails().includes(normalizeEmail(email))
-}
-
-function enrichProfile(profile: PortalUser) {
+function enrichProfile(profile: PortalUser, isAdmin = false, roles: string[] = ["student"]) {
   return {
     ...profile,
-    isAdmin: isAdminEmail(profile.email),
+    roles,
+    isAdmin,
   }
 }
 
@@ -231,7 +234,7 @@ async function findUserConflicts(email: string, matricula: string, ignoreUserId?
 async function fetchPortalUserByEmail(email: string) {
   const { data, error } = await adminClient
     .from("portal_users")
-    .select("id, nome_completo, email, numero, matricula, metodo_login, created_at, updated_at, password_hash")
+    .select("id, nome_completo, email, numero, matricula, metodo_login, account_status, created_at, updated_at, password_hash")
     .ilike("email", email)
     .maybeSingle()
 
@@ -419,47 +422,40 @@ async function createSession(userId: string) {
   return { token, expiresAt: expiresAt.toISOString() }
 }
 
-async function getSessionFromRequest(req: Request) {
-  const portalSession = req.headers.get("x-portal-session") ?? ""
-  const authHeader = req.headers.get("Authorization") ?? ""
-  const bearerToken = authHeader.startsWith("Bearer ") ? authHeader.slice(7) : ""
-  const token = portalSession || bearerToken
-  if (!token) return null
-
-  const tokenHash = await sha256Hex(token)
-  const now = new Date().toISOString()
-  const { data, error } = await adminClient
-    .from("portal_sessions")
-    .select(`
-      id,
-      expires_at,
-      portal_users (
-        id,
-        nome_completo,
-        email,
-        numero,
-        matricula,
-        metodo_login,
-        created_at,
-        updated_at
-      )
-    `)
-    .eq("session_token_hash", tokenHash)
-    .gt("expires_at", now)
-    .maybeSingle()
-
-  if (error) throw error
-  if (!data) return null
-
-  const user = Array.isArray(data.portal_users) ? data.portal_users[0] : data.portal_users
-  if (!user) return null
-
-  return {
-    sessionId: data.id,
-    expiresAt: data.expires_at,
-    user,
-    token,
+async function requireAdminWithAudit(
+  req: Request,
+  action: string,
+  requestId: string,
+  headers: Record<string, string>,
+) {
+  const result = await requireAdmin(req, adminClient, headers, { sha256: sha256Hex })
+  if (result.errorResponse && result.session) {
+    await recordAuditLog(adminClient, {
+      actorUserId: result.session.user.id,
+      actorRole: result.session.isAdmin ? "admin" : "student",
+      action,
+      entityType: "admin_endpoint",
+      requestId,
+      outcome: "denied",
+    })
   }
+  return result
+}
+
+async function enforceRateLimit(
+  identifier: string,
+  config: { scope: string; windowSeconds: number; maxAttempts: number; blockSeconds: number },
+  headers: Record<string, string>,
+): Promise<Response | null> {
+  try {
+    const decision = await checkRateLimit(adminClient, identifier, config)
+    if (!decision.allowed) {
+      return buildRateLimitResponse(decision.retryAfterSeconds, headers)
+    }
+  } catch (error) {
+    console.error("Falha ao verificar rate limit:", { scope: config.scope, error })
+  }
+  return null
 }
 
 async function loadEnrollments(userId: string) {
@@ -674,7 +670,7 @@ async function updateCourseCapacityAsAdmin(courseId: string, capacityLimit: numb
 async function fetchUserByMatricula(matricula: string) {
   const { data, error } = await adminClient
     .from("portal_users")
-    .select("id, nome_completo, email, numero, matricula, metodo_login, created_at, updated_at, password_hash")
+    .select("id, nome_completo, email, numero, matricula, metodo_login, account_status, created_at, updated_at, password_hash")
     .eq("matricula", matricula)
     .maybeSingle()
 
@@ -697,18 +693,24 @@ Deno.serve(async (req) => {
   const corsResponse = handleCors(req)
   if (corsResponse) return corsResponse
 
+  const responseCors = buildCorsHeaders(req)
+  const requestId = crypto.randomUUID()
+
   try {
     if (req.method !== "POST") {
-      return jsonResponse({ error: "Metodo nao permitido." }, { status: 405, headers: corsHeaders })
+      return jsonResponse({ error: "Metodo nao permitido." }, { status: 405, headers: responseCors })
     }
 
     const body = await req.json()
     const action = normalizeText(body.action) || "login"
 
     if (action === "session") {
-      const session = await getSessionFromRequest(req)
+      const { session, accountBlocked } = await resolveSession(req, adminClient, { sha256: sha256Hex })
+      if (accountBlocked) {
+        return jsonResponse({ authenticated: false, error: "Conta suspensa ou desativada." }, { status: 403, headers: responseCors })
+      }
       if (!session) {
-        return jsonResponse({ authenticated: false }, { status: 401, headers: corsHeaders })
+        return jsonResponse({ authenticated: false }, { status: 401, headers: responseCors })
       }
 
       const enrollments = await loadEnrollments(session.user.id)
@@ -717,118 +719,138 @@ Deno.serve(async (req) => {
         profile: enrichProfile({
           ...(session.user as PortalUser),
           metodo_login: getLoginMethodLabel(session.user.metodo_login),
-        }),
+        }, session.isAdmin, session.roles),
         enrollments,
-        isAdmin: isAdminEmail(session.user.email),
+        roles: session.roles,
+        isAdmin: session.isAdmin,
         expiresAt: session.expiresAt,
-      }, { headers: corsHeaders })
+      }, { headers: responseCors })
     }
 
     if (action === "logout") {
-      const session = await getSessionFromRequest(req)
+      const { session } = await resolveSession(req, adminClient, { sha256: sha256Hex })
       if (session?.sessionId) {
         await adminClient.from("portal_sessions").delete().eq("id", session.sessionId)
       }
 
-      return jsonResponse({ success: true }, { headers: corsHeaders })
+      return jsonResponse({ success: true }, { headers: responseCors })
     }
 
     if (action === "admin_enrollments") {
-      const session = await getSessionFromRequest(req)
-      if (!session) {
-        return jsonResponse({ error: "Sessao invalida. Faca login novamente." }, { status: 401, headers: corsHeaders })
-      }
-
-      if (!isAdminEmail(session.user.email)) {
-        return jsonResponse({ error: "Acesso restrito a administradores." }, { status: 403, headers: corsHeaders })
-      }
+      const { errorResponse } = await requireAdminWithAudit(req, action, requestId, responseCors)
+      if (errorResponse) return errorResponse
 
       const courses = await loadAdminEnrollments()
       return jsonResponse({
         isAdmin: true,
         courses,
-      }, { headers: corsHeaders })
+      }, { headers: responseCors })
     }
 
     if (action === "list_courses") {
       const courses = await loadCourses()
-      return jsonResponse({ courses }, { headers: corsHeaders })
+      return jsonResponse({ courses }, { headers: responseCors })
     }
 
     if (action === "prepare_password_recovery") {
       const email = normalizeEmail(body.email)
       if (!EMAIL_PATTERN.test(email)) {
-        return jsonResponse({ error: "Informe um email valido." }, { status: 400, headers: corsHeaders })
+        return jsonResponse({ error: "Informe um email valido." }, { status: 400, headers: responseCors })
       }
+
+      const ipLimited = await enforceRateLimit(
+        extractClientIp(req),
+        { scope: "recovery_ip", windowSeconds: 300, maxAttempts: 10, blockSeconds: 300 },
+        responseCors,
+      )
+      if (ipLimited) return ipLimited
+
+      const emailLimited = await enforceRateLimit(
+        email,
+        { scope: "recovery_email", windowSeconds: 300, maxAttempts: 5, blockSeconds: 600 },
+        responseCors,
+      )
+      if (emailLimited) return emailLimited
 
       try {
         const user = await fetchPortalUserByEmail(email)
-        if (user) {
+        if (user && isAccountActive(user)) {
           await sendPasswordRecoveryEmail(user)
           return jsonResponse({
             success: true,
             delivered: true,
-          }, { headers: corsHeaders })
+          }, { headers: responseCors })
         }
 
-        return jsonResponse({ success: true, delivered: false }, { headers: corsHeaders })
+        return jsonResponse({ success: true, delivered: false }, { headers: responseCors })
       } catch (error) {
-        console.error("Erro ao preparar recuperacao de senha:", error)
-        return jsonResponse({ error: RECOVERY_GENERIC_ERROR_MESSAGE }, { status: 500, headers: corsHeaders })
+        console.error("Erro ao preparar recuperacao de senha:", { requestId, error })
+        return jsonResponse({ error: RECOVERY_GENERIC_ERROR_MESSAGE }, { status: 500, headers: responseCors })
       }
     }
 
     if (action === "verify_password_reset_token") {
+      const ipLimited = await enforceRateLimit(
+        extractClientIp(req),
+        { scope: "recovery_verify_ip", windowSeconds: 300, maxAttempts: 20, blockSeconds: 300 },
+        responseCors,
+      )
+      if (ipLimited) return ipLimited
+
       const token = normalizeText(body.token)
       if (!token) {
-        return jsonResponse({ error: "Token de recuperacao ausente." }, { status: 400, headers: corsHeaders })
+        return jsonResponse({ error: "Token de recuperacao ausente." }, { status: 400, headers: responseCors })
       }
 
       const resetToken = await verifyPasswordResetToken(token)
       if (!resetToken) {
-        return jsonResponse({ error: "O link de recuperacao expirou ou nao e mais valido. Solicite um novo email." }, { status: 401, headers: corsHeaders })
+        return jsonResponse({ error: "O link de recuperacao expirou ou nao e mais valido. Solicite um novo email." }, { status: 401, headers: responseCors })
       }
 
-      return jsonResponse({ success: true }, { headers: corsHeaders })
+      return jsonResponse({ success: true }, { headers: responseCors })
     }
 
     if (action === "reset_password_with_token") {
       const token = normalizeText(body.token)
       const password = normalizeText(body.password)
       if (!token) {
-        return jsonResponse({ error: "Token de recuperacao ausente." }, { status: 400, headers: corsHeaders })
+        return jsonResponse({ error: "Token de recuperacao ausente." }, { status: 400, headers: responseCors })
       }
 
       if (password.length < RECOVERY_PASSWORD_MIN_LENGTH) {
         return jsonResponse({
           error: `A senha deve ter no minimo ${RECOVERY_PASSWORD_MIN_LENGTH} caracteres.`,
-        }, { status: 400, headers: corsHeaders })
+        }, { status: 400, headers: responseCors })
       }
 
       const result = await resetPasswordWithToken(token, password)
       if (!result.ok) {
-        return jsonResponse({ error: result.message }, { status: result.status, headers: corsHeaders })
+        return jsonResponse({ error: result.message }, { status: result.status, headers: responseCors })
       }
 
-      return jsonResponse({ success: true }, { headers: corsHeaders })
+      return jsonResponse({ success: true }, { headers: responseCors })
     }
 
     if (action === "sync_recovery_password") {
       const authUser = await getSupabaseUserFromRequest(req)
       if (!authUser?.email || !authUser.id) {
-        return jsonResponse({ error: "Sessao de recuperacao invalida." }, { status: 401, headers: corsHeaders })
+        return jsonResponse({ error: "Sessao de recuperacao invalida." }, { status: 401, headers: responseCors })
       }
 
       const password = normalizeText(body.password)
       if (password.length < RECOVERY_PASSWORD_MIN_LENGTH) {
         return jsonResponse({
           error: `A senha deve ter no minimo ${RECOVERY_PASSWORD_MIN_LENGTH} caracteres.`,
-        }, { status: 400, headers: corsHeaders })
+        }, { status: 400, headers: responseCors })
       }
 
       const portalUser = await fetchPortalUserByEmail(normalizeEmail(authUser.email))
       if (!portalUser) {
-        return jsonResponse({ error: "Nenhuma conta do portal foi encontrada para este email." }, { status: 404, headers: corsHeaders })
+        return jsonResponse({ error: "Nenhuma conta do portal foi encontrada para este email." }, { status: 404, headers: responseCors })
+      }
+
+      if (!isAccountActive(portalUser)) {
+        return jsonResponse({ error: "Conta suspensa ou desativada." }, { status: 403, headers: responseCors })
       }
 
       const passwordHash = await hashPassword(password)
@@ -843,73 +865,68 @@ Deno.serve(async (req) => {
 
       if (updateError) throw updateError
 
-      return jsonResponse({ success: true }, { headers: corsHeaders })
+      return jsonResponse({ success: true }, { headers: responseCors })
     }
 
     if (action === "admin_list_courses") {
-      const session = await getSessionFromRequest(req)
-      if (!session) {
-        return jsonResponse({ error: "Sessao invalida. Faca login novamente." }, { status: 401, headers: corsHeaders })
-      }
-
-      if (!isAdminEmail(session.user.email)) {
-        return jsonResponse({ error: "Acesso restrito a administradores." }, { status: 403, headers: corsHeaders })
-      }
+      const { errorResponse } = await requireAdminWithAudit(req, action, requestId, responseCors)
+      if (errorResponse) return errorResponse
 
       const courses = await loadAdminCourses()
-      return jsonResponse({ courses }, { headers: corsHeaders })
+      return jsonResponse({ courses }, { headers: responseCors })
     }
 
     if (action === "admin_remove_enrollment") {
-      const session = await getSessionFromRequest(req)
-      if (!session) {
-        return jsonResponse({ error: "Sessao invalida. Faca login novamente." }, { status: 401, headers: corsHeaders })
-      }
-
-      if (!isAdminEmail(session.user.email)) {
-        return jsonResponse({ error: "Acesso restrito a administradores." }, { status: 403, headers: corsHeaders })
-      }
+      const { session, errorResponse } = await requireAdminWithAudit(req, action, requestId, responseCors)
+      if (errorResponse || !session) return errorResponse
 
       const enrollmentId = normalizeText(body.enrollmentId)
       if (!enrollmentId) {
-        return jsonResponse({ error: "Inscricao invalida." }, { status: 400, headers: corsHeaders })
+        return jsonResponse({ error: "Inscricao invalida." }, { status: 400, headers: responseCors })
       }
 
       await removeEnrollmentAsAdmin(enrollmentId)
+      await recordAuditLog(adminClient, {
+        actorUserId: session.user.id,
+        actorRole: "admin",
+        action: "enrollment_removed_by_admin",
+        entityType: "course_enrollment",
+        entityId: enrollmentId,
+        requestId,
+        outcome: "success",
+      })
 
       return jsonResponse({
         success: true,
-      }, { headers: corsHeaders })
+      }, { headers: responseCors })
     }
 
     if (action === "admin_delete_course") {
-      const session = await getSessionFromRequest(req)
-      if (!session) {
-        return jsonResponse({ error: "Sessao invalida. Faca login novamente." }, { status: 401, headers: corsHeaders })
-      }
-
-      if (!isAdminEmail(session.user.email)) {
-        return jsonResponse({ error: "Acesso restrito a administradores." }, { status: 403, headers: corsHeaders })
-      }
+      const { session, errorResponse } = await requireAdminWithAudit(req, action, requestId, responseCors)
+      if (errorResponse || !session) return errorResponse
 
       const courseId = normalizeText(body.courseId)
       if (!courseId) {
-        return jsonResponse({ error: "Curso invalido." }, { status: 400, headers: corsHeaders })
+        return jsonResponse({ error: "Curso invalido." }, { status: 400, headers: responseCors })
       }
 
       await removeCourseAsAdmin(courseId)
-      return jsonResponse({ success: true }, { headers: corsHeaders })
+      await recordAuditLog(adminClient, {
+        actorUserId: session.user.id,
+        actorRole: "admin",
+        action: "course_deleted_by_admin",
+        entityType: "portal_course",
+        entityId: courseId,
+        requestId,
+        outcome: "success",
+      })
+
+      return jsonResponse({ success: true }, { headers: responseCors })
     }
 
     if (action === "admin_create_course") {
-      const session = await getSessionFromRequest(req)
-      if (!session) {
-        return jsonResponse({ error: "Sessao invalida. Faca login novamente." }, { status: 401, headers: corsHeaders })
-      }
-
-      if (!isAdminEmail(session.user.email)) {
-        return jsonResponse({ error: "Acesso restrito a administradores." }, { status: 403, headers: corsHeaders })
-      }
+      const { session, errorResponse } = await requireAdminWithAudit(req, action, requestId, responseCors)
+      if (errorResponse || !session) return errorResponse
 
       const title = normalizeText(body.title)
       const description = normalizeText(body.description)
@@ -920,19 +937,19 @@ Deno.serve(async (req) => {
       const location = normalizeText(body.location) || null
 
       if (!title || !description || !instructorName || !startsAt) {
-        return jsonResponse({ error: "Preencha nome, descricao, instrutor e horario do curso." }, { status: 400, headers: corsHeaders })
+        return jsonResponse({ error: "Preencha nome, descricao, instrutor e horario do curso." }, { status: 400, headers: responseCors })
       }
 
       if (!["online", "presencial", "ambos"].includes(modality)) {
-        return jsonResponse({ error: "Modalidade invalida." }, { status: 400, headers: corsHeaders })
+        return jsonResponse({ error: "Modalidade invalida." }, { status: 400, headers: responseCors })
       }
 
       if (Number.isNaN(Date.parse(startsAt))) {
-        return jsonResponse({ error: "Horario invalido." }, { status: 400, headers: corsHeaders })
+        return jsonResponse({ error: "Horario invalido." }, { status: 400, headers: responseCors })
       }
 
       if (!Number.isInteger(capacityLimit) || capacityLimit <= 0) {
-        return jsonResponse({ error: "Informe um limite de vagas valido." }, { status: 400, headers: corsHeaders })
+        return jsonResponse({ error: "Informe um limite de vagas valido." }, { status: 400, headers: responseCors })
       }
 
       const course = await createCourseAsAdmin({
@@ -946,49 +963,79 @@ Deno.serve(async (req) => {
         createdBy: session.user.id,
       })
 
-      return jsonResponse({ success: true, course }, { headers: corsHeaders })
+      await recordAuditLog(adminClient, {
+        actorUserId: session.user.id,
+        actorRole: "admin",
+        action: "course_created",
+        entityType: "portal_course",
+        entityId: course.id,
+        requestId,
+        afterData: {
+          title: course.title,
+          modality: course.modality,
+          capacity_limit: course.capacity_limit,
+          starts_at: course.starts_at,
+          status: course.status,
+        },
+        outcome: "success",
+      })
+
+      return jsonResponse({ success: true, course }, { headers: responseCors })
     }
 
     if (action === "admin_update_course_status") {
-      const session = await getSessionFromRequest(req)
-      if (!session) {
-        return jsonResponse({ error: "Sessao invalida. Faca login novamente." }, { status: 401, headers: corsHeaders })
-      }
-
-      if (!isAdminEmail(session.user.email)) {
-        return jsonResponse({ error: "Acesso restrito a administradores." }, { status: 403, headers: corsHeaders })
-      }
+      const { session, errorResponse } = await requireAdminWithAudit(req, action, requestId, responseCors)
+      if (errorResponse || !session) return errorResponse
 
       const courseId = normalizeText(body.courseId)
       const status = normalizeText(body.status) as "aberto" | "encerrado"
 
       if (!courseId || !["aberto", "encerrado"].includes(status)) {
-        return jsonResponse({ error: "Dados do curso invalidos." }, { status: 400, headers: corsHeaders })
+        return jsonResponse({ error: "Dados do curso invalidos." }, { status: 400, headers: responseCors })
       }
 
       const course = await updateCourseStatusAsAdmin(courseId, status)
-      return jsonResponse({ success: true, course }, { headers: corsHeaders })
+      await recordAuditLog(adminClient, {
+        actorUserId: session.user.id,
+        actorRole: "admin",
+        action: "course_status_updated",
+        entityType: "portal_course",
+        entityId: course.id,
+        requestId,
+        afterData: { status: course.status },
+        outcome: "success",
+      })
+
+      return jsonResponse({ success: true, course }, { headers: responseCors })
     }
 
     if (action === "admin_update_course_capacity") {
-      const session = await getSessionFromRequest(req)
-      if (!session) {
-        return jsonResponse({ error: "Sessao invalida. Faca login novamente." }, { status: 401, headers: corsHeaders })
-      }
-
-      if (!isAdminEmail(session.user.email)) {
-        return jsonResponse({ error: "Acesso restrito a administradores." }, { status: 403, headers: corsHeaders })
-      }
+      const { session, errorResponse } = await requireAdminWithAudit(req, action, requestId, responseCors)
+      if (errorResponse || !session) return errorResponse
 
       const courseId = normalizeText(body.courseId)
       const capacityLimit = Number.parseInt(String(body.capacityLimit ?? ""), 10)
 
       if (!courseId || !Number.isInteger(capacityLimit) || capacityLimit <= 0) {
-        return jsonResponse({ error: "Dados do curso invalidos." }, { status: 400, headers: corsHeaders })
+        return jsonResponse({ error: "Dados do curso invalidos." }, { status: 400, headers: responseCors })
       }
 
       const course = await updateCourseCapacityAsAdmin(courseId, capacityLimit)
-      return jsonResponse({ success: true, course }, { headers: corsHeaders })
+      await recordAuditLog(adminClient, {
+        actorUserId: session.user.id,
+        actorRole: "admin",
+        action: "course_capacity_updated",
+        entityType: "portal_course",
+        entityId: course.id,
+        requestId,
+        afterData: {
+          capacity_limit: course.capacity_limit,
+          status: course.status,
+        },
+        outcome: "success",
+      })
+
+      return jsonResponse({ success: true, course }, { headers: responseCors })
     }
 
     if (action === "login") {
@@ -996,26 +1043,47 @@ Deno.serve(async (req) => {
       const password = normalizeText(body.password)
 
       if (!matricula || !password) {
-        return jsonResponse({ error: "Preencha matricula e senha." }, { status: 400, headers: corsHeaders })
+        return jsonResponse({ error: "Preencha matricula e senha." }, { status: 400, headers: responseCors })
       }
 
       if (!MATRICULA_PATTERN.test(matricula)) {
-        return jsonResponse({ error: "Use o formato 123456789/01 para a matricula." }, { status: 400, headers: corsHeaders })
+        return jsonResponse({ error: "Use o formato 123456789/01 para a matricula." }, { status: 400, headers: responseCors })
       }
+
+      const ipLimited = await enforceRateLimit(
+        extractClientIp(req),
+        { scope: "login_ip", windowSeconds: 60, maxAttempts: 20, blockSeconds: 300 },
+        responseCors,
+      )
+      if (ipLimited) return ipLimited
+
+      const matriculaLimited = await enforceRateLimit(
+        matricula,
+        { scope: "login_matricula", windowSeconds: 300, maxAttempts: 8, blockSeconds: 300 },
+        responseCors,
+      )
+      if (matriculaLimited) return matriculaLimited
 
       const user = await fetchUserByMatricula(matricula)
       if (!user?.password_hash) {
-        return jsonResponse({ error: "Matricula ou senha incorretos." }, { status: 401, headers: corsHeaders })
+        return jsonResponse({ error: "Matricula ou senha incorretos." }, { status: 401, headers: responseCors })
       }
 
       const passwordMatches = await verifyPassword(password, user.password_hash)
       if (!passwordMatches) {
-        return jsonResponse({ error: "Matricula ou senha incorretos." }, { status: 401, headers: corsHeaders })
+        return jsonResponse({ error: "Matricula ou senha incorretos." }, { status: 401, headers: responseCors })
+      }
+
+      if (!isAccountActive(user)) {
+        return jsonResponse({ error: "Conta suspensa ou desativada. Procure a administracao." }, { status: 403, headers: responseCors })
       }
 
       await touchLastLogin(user.id)
       const session = await createSession(user.id)
-      const enrollments = await loadEnrollments(user.id)
+      const [enrollments, roleInfo] = await Promise.all([
+        loadEnrollments(user.id),
+        loadUserRoles(adminClient, user.id, user.email),
+      ])
 
       return jsonResponse({
         authenticated: true,
@@ -1024,13 +1092,21 @@ Deno.serve(async (req) => {
         profile: enrichProfile({
           ...user,
           metodo_login: getLoginMethodLabel(user.metodo_login),
-        }),
+        }, roleInfo.isAdmin, roleInfo.roles),
         enrollments,
-        isAdmin: isAdminEmail(user.email),
-      }, { headers: corsHeaders })
+        roles: roleInfo.roles,
+        isAdmin: roleInfo.isAdmin,
+      }, { headers: responseCors })
     }
 
     if (action === "register") {
+      const ipLimited = await enforceRateLimit(
+        extractClientIp(req),
+        { scope: "register_ip", windowSeconds: 300, maxAttempts: 10, blockSeconds: 300 },
+        responseCors,
+      )
+      if (ipLimited) return ipLimited
+
       const nomeCompleto = normalizeText(body.nomeCompleto)
       const email = normalizeEmail(body.email)
       const numero = normalizeText(body.numero)
@@ -1048,7 +1124,7 @@ Deno.serve(async (req) => {
       })
 
       if (validationMessage) {
-        return jsonResponse({ error: validationMessage }, { status: 400, headers: corsHeaders })
+        return jsonResponse({ error: validationMessage }, { status: 400, headers: responseCors })
       }
 
       const { emailConflict, matriculaConflict } = await findUserConflicts(email, matricula)
@@ -1056,7 +1132,7 @@ Deno.serve(async (req) => {
 
       const conflictMessage = getConflictMessage(emailConflict, matriculaConflict)
       if (conflictMessage && !legacyActivationCandidate) {
-        return jsonResponse({ error: conflictMessage }, { status: 409, headers: corsHeaders })
+        return jsonResponse({ error: conflictMessage }, { status: 409, headers: responseCors })
       }
 
       const passwordHash = await hashPassword(password)
@@ -1087,17 +1163,26 @@ Deno.serve(async (req) => {
           })
 
       const { data: profile, error: insertError } = await profileQuery
-        .select("id, nome_completo, email, numero, matricula, metodo_login, created_at, updated_at")
+        .select("id, nome_completo, email, numero, matricula, metodo_login, account_status, created_at, updated_at")
         .single()
 
       const conflictMessageFromError = getConflictMessageFromError(insertError)
       if (conflictMessageFromError) {
-        return jsonResponse({ error: conflictMessageFromError }, { status: 409, headers: corsHeaders })
+        return jsonResponse({ error: conflictMessageFromError }, { status: 409, headers: responseCors })
       }
 
       if (insertError) throw insertError
 
-      const session = await createSession(profile.id)
+      await adminClient
+        .from("portal_user_roles")
+        .insert({ user_id: profile.id, role_key: "student", reason: "self_registration" })
+        .then(() => undefined, () => undefined)
+
+      const [session, roleInfo] = await Promise.all([
+        createSession(profile.id),
+        loadUserRoles(adminClient, profile.id, profile.email),
+      ])
+
       return jsonResponse({
         authenticated: true,
         token: session.token,
@@ -1105,17 +1190,16 @@ Deno.serve(async (req) => {
         profile: enrichProfile({
           ...(profile as PortalUser),
           metodo_login: getLoginMethodLabel(profile.metodo_login),
-        }),
+        }, roleInfo.isAdmin, roleInfo.roles),
         enrollments: [],
-        isAdmin: isAdminEmail(profile.email),
-      }, { headers: corsHeaders })
+        roles: roleInfo.roles,
+        isAdmin: roleInfo.isAdmin,
+      }, { headers: responseCors })
     }
 
     if (action === "update_profile") {
-      const session = await getSessionFromRequest(req)
-      if (!session) {
-        return jsonResponse({ error: "Sessao invalida. Faca login novamente." }, { status: 401, headers: corsHeaders })
-      }
+      const { session, errorResponse } = await requireSession(req, adminClient, responseCors, { sha256: sha256Hex })
+      if (errorResponse || !session) return errorResponse
 
       const nomeCompleto = normalizeText(body.nomeCompleto)
       const email = normalizeEmail(body.email)
@@ -1123,21 +1207,21 @@ Deno.serve(async (req) => {
       const numero = normalizeText(body.numero)
 
       if (!nomeCompleto || !email || !numero || !matricula) {
-        return jsonResponse({ error: "Preencha nome completo, telefone, e-mail e matricula." }, { status: 400, headers: corsHeaders })
+        return jsonResponse({ error: "Preencha nome completo, telefone, e-mail e matricula." }, { status: 400, headers: responseCors })
       }
 
       if (!EMAIL_PATTERN.test(email)) {
-        return jsonResponse({ error: "Informe um email valido." }, { status: 400, headers: corsHeaders })
+        return jsonResponse({ error: "Informe um email valido." }, { status: 400, headers: responseCors })
       }
 
       if (!MATRICULA_PATTERN.test(matricula)) {
-        return jsonResponse({ error: "Use o formato 123456789/01 para a matricula." }, { status: 400, headers: corsHeaders })
+        return jsonResponse({ error: "Use o formato 123456789/01 para a matricula." }, { status: 400, headers: responseCors })
       }
 
       const { emailConflict, matriculaConflict } = await findUserConflicts(email, matricula, session.user.id)
       const conflictMessage = getConflictMessage(emailConflict, matriculaConflict)
       if (conflictMessage) {
-        return jsonResponse({ error: conflictMessage }, { status: 409, headers: corsHeaders })
+        return jsonResponse({ error: conflictMessage }, { status: 409, headers: responseCors })
       }
 
       const { data: profile, error: updateError } = await adminClient
@@ -1149,34 +1233,39 @@ Deno.serve(async (req) => {
           matricula,
         })
         .eq("id", session.user.id)
-        .select("id, nome_completo, email, numero, matricula, metodo_login, created_at, updated_at")
+        .select("id, nome_completo, email, numero, matricula, metodo_login, account_status, created_at, updated_at")
         .single()
 
       const conflictMessageFromError = getConflictMessageFromError(updateError)
       if (conflictMessageFromError) {
-        return jsonResponse({ error: conflictMessageFromError }, { status: 409, headers: corsHeaders })
+        return jsonResponse({ error: conflictMessageFromError }, { status: 409, headers: responseCors })
       }
 
       if (updateError) throw updateError
 
-      const enrollments = await loadEnrollments(profile.id)
+      const [enrollments, roleInfo] = await Promise.all([
+        loadEnrollments(profile.id),
+        loadUserRoles(adminClient, profile.id, profile.email),
+      ])
+
       return jsonResponse({
         authenticated: true,
         profile: enrichProfile({
           ...(profile as PortalUser),
           metodo_login: getLoginMethodLabel(profile.metodo_login),
-        }),
+        }, roleInfo.isAdmin, roleInfo.roles),
         enrollments,
-        isAdmin: isAdminEmail(profile.email),
+        roles: roleInfo.roles,
+        isAdmin: roleInfo.isAdmin,
         expiresAt: session.expiresAt,
-      }, { headers: corsHeaders })
+      }, { headers: responseCors })
     }
 
-    return jsonResponse({ error: "Acao invalida." }, { status: 400, headers: corsHeaders })
+    return jsonResponse({ error: "Acao invalida." }, { status: 400, headers: responseCors })
   } catch (error) {
-    console.error("Erro inesperado em portal-auth:", error)
+    console.error("Erro inesperado em portal-auth:", { requestId, error })
     return jsonResponse({
       error: "Nao foi possivel concluir a solicitacao.",
-    }, { status: 500, headers: corsHeaders })
+    }, { status: 500, headers: responseCors })
   }
 })

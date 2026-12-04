@@ -1,0 +1,31 @@
+{
+  "testCommand": "node --test --test-reporter=tap",
+  "reporter": "tap",
+  "testGlobs": [
+    "test/**",
+    "tests/**",
+    "src/**/*.test.*",
+    "src/**/*.spec.*",
+    "__tests__/**"
+  ],
+  "srcGlobs": [
+    "lib/dom.js",
+    "lib/date-utils.js",
+    "lib/portal-auth.js",
+    "lib/portal-session.js",
+    "supabase/functions/_shared/auth.ts",
+    "supabase/functions/_shared/audit.ts",
+    "supabase/functions/_shared/rate-limit.ts",
+    "supabase/functions/_shared/cors.ts",
+    "supabase/functions/_shared/db.ts",
+    "supabase/functions/portal-auth/index.ts",
+    "supabase/functions/portal-enroll/index.ts"
+  ],
+  "ignoreGlobs": [
+    "node_modules/**",
+    ".git/**",
+    ".spec/**",
+    ".agents/**",
+    "supabase/.temp/**"
+  ]
+}

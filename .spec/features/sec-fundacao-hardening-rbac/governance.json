@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "large": true,
+  "documentationContract": "onp-docs-v1",
+  "domains": [
+    "auditoria",
+    "frontend",
+    "rbac",
+    "seguranca"
+  ],
+  "clientRequest": "Hardening de banco, RBAC persistido, auditoria, rate limit, CORS/CSP e eliminacao de DOM XSS no portal APPE",
+  "review": {
+    "summary": "Revisao semantica inicial da feature sec-fundacao-hardening-rbac: primeira feature formal do APPE, sem features anteriores em .spec/features/. Contratos HTTP existentes de login, register, session, logout, list_courses, update_profile, portal-enroll e acoes admin_* sao preservados; substituicao de PORTAL_ADMIN_EMAILS por portal_user_roles inclui bootstrap seguro e foi aprovada pelo cliente em DEC-003, DEC-012 e DEC-017.",
+    "reviewer": "antigravity-session-53f25a36",
+    "conflicts": [],
+    "fingerprint": "ad2af66f6501f132a09c76403cc70a55e4732ec90d2f2ef0b430dafa85f8e565",
+    "ownFingerprint": "ad2af66f6501f132a09c76403cc70a55e4732ec90d2f2ef0b430dafa85f8e565",
+    "reviewedAt": "2026-12-04T16:38:54.081Z",
+    "documents": [
+      ".spec/features/sec-fundacao-hardening-rbac/prd.md",
+      ".spec/features/sec-fundacao-hardening-rbac/adr.md",
+      ".spec/features/sec-fundacao-hardening-rbac/design.md",
+      ".spec/features/sec-fundacao-hardening-rbac/spec.md",
+      ".spec/features/sec-fundacao-hardening-rbac/tasks.md",
+      ".spec/features/sec-fundacao-hardening-rbac/research.md",
+      ".spec/constituicao.md",
+      "onpspec.config.json"
+    ]
+  },
+  "decisions": []
+}

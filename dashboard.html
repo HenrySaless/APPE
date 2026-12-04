@@ -33,10 +33,10 @@
     <h1>Dashboard do servidor</h1>
     <p class="subtitle">Resumo do seu acesso autenticado, sessão ativa e inscrições em cursos.</p>
 
-    <div class="actions">
+    <div class="actions" id="dashboard-actions">
       <a class="btn primary" href="index.html">Ver cursos e inscrever</a>
       <a class="btn" href="profile.html">Atualizar meus dados</a>
-      <a class="btn" href="admin.html" id="admin-link" style="display:none;">Painel admin</a>
+      <a class="btn" href="admin.html" id="admin-link" style="display:none;">Painel do administrador</a>
       <button class="btn" type="button" id="logout-btn">Encerrar sessão</button>
     </div>
 
@@ -56,6 +56,8 @@
 <script type="module">
   import { callPortalAuthWithSession, getLoginMethodLabel } from "./lib/portal-auth.js";
   import { getStoredSession, setStoredSession, clearStoredSession } from "./lib/portal-session.js";
+  import { clearChildren, el } from "./lib/dom.js";
+  import { formatRecifeDateTime } from "./lib/date-utils.js";
 
   function renderProfile(profile) {
     const entries = [
@@ -66,12 +68,17 @@
       ['Método de login', getLoginMethodLabel(profile.metodo_login)]
     ];
 
-    document.getElementById('profile-grid').innerHTML = entries.map(([label, value]) => `
-      <div class="item">
-        <div class="label">${label}</div>
-        <div class="value">${value || '-'}</div>
-      </div>
-    `).join('');
+    const grid = document.getElementById('profile-grid');
+    clearChildren(grid);
+
+    for (const [label, value] of entries) {
+      grid.appendChild(
+        el('div', { className: 'item' }, [
+          el('div', { className: 'label', text: label }),
+          el('div', { className: 'value', text: value || '-' }),
+        ])
+      );
+    }
 
     const adminLink = document.getElementById('admin-link');
     adminLink.style.display = profile.isAdmin ? 'inline-flex' : 'none';
@@ -79,18 +86,22 @@
 
   function renderEnrollments(enrollments) {
     const container = document.getElementById('enrollments');
+    clearChildren(container);
+
     if (!enrollments.length) {
-      container.innerHTML = '<p class="empty">Nenhuma inscrição registrada ainda.</p>';
+      container.appendChild(el('p', { className: 'empty', text: 'Nenhuma inscrição registrada ainda.' }));
       return;
     }
 
-    container.innerHTML = enrollments.map((item) => `
-      <article class="course">
-        <strong>${item.course_title}</strong>
-        <div>Modalidade: ${item.course_mode}</div>
-        <div>Data: ${item.course_date}</div>
-      </article>
-    `).join('');
+    for (const item of enrollments) {
+      container.appendChild(
+        el('article', { className: 'course' }, [
+          el('strong', { text: item.course_title }),
+          el('div', { text: `Modalidade: ${item.course_mode}` }),
+          el('div', { text: `Data: ${item.course_date}` }),
+        ])
+      );
+    }
   }
 
   async function bootDashboard() {
@@ -105,7 +116,7 @@
       renderProfile(payload.profile);
       renderEnrollments(payload.enrollments || []);
       setStoredSession({ token: session.token, expiresAt: payload.expiresAt, profile: payload.profile, isAdmin: payload.isAdmin });
-      document.getElementById('status').textContent = `Sessão válida até ${new Date(payload.expiresAt).toLocaleString('pt-BR')}.`;
+      document.getElementById('status').textContent = `Sessão válida até ${formatRecifeDateTime(payload.expiresAt)}.`;
     } catch (error) {
       clearStoredSession();
       window.location.href = 'login.html';

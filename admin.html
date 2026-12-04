@@ -257,6 +257,8 @@
 <script type="module">
   import { callPortalAuthWithSession } from "./lib/portal-auth.js";
   import { getStoredSession, setStoredSession, clearStoredSession } from "./lib/portal-session.js";
+  import { clearChildren, el } from "./lib/dom.js";
+  import { formatRecifeDateTime } from "./lib/date-utils.js";
 
   let adminCourses = [];
 
@@ -266,97 +268,140 @@
     element.className = `status${type ? ` ${type}` : ''}`;
   }
 
-  function formatCourseDate(value) {
-    return new Intl.DateTimeFormat('pt-BR', {
-      day: '2-digit',
-      month: '2-digit',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit'
-    }).format(new Date(value));
-  }
-
   function getStatusLabel(status) {
     return status === 'encerrado' ? 'Vagas encerradas' : 'Inscrições abertas';
+  }
+
+  function buildInscritosTable(course) {
+    const tbody = el('tbody');
+    for (const person of course.inscritos || []) {
+      const removeButton = el('button', {
+        type: 'button',
+        className: 'remove-btn',
+        text: 'Excluir',
+        dataset: {
+          enrollmentId: person.enrollment_id,
+          studentName: person.nome_completo,
+          courseTitle: course.title,
+        },
+      });
+
+      tbody.appendChild(
+        el('tr', {}, [
+          el('td', { text: person.nome_completo }),
+          el('td', { text: person.numero || '-' }),
+          el('td', { text: person.matricula }),
+          el('td', {}, [removeButton]),
+        ])
+      );
+    }
+
+    return el('table', {}, [
+      el('thead', {}, [
+        el('tr', {}, [
+          el('th', { text: 'Nome' }),
+          el('th', { text: 'Telefone' }),
+          el('th', { text: 'Matrícula' }),
+          el('th', { className: 'table-actions', text: 'Ação' }),
+        ]),
+      ]),
+      tbody,
+    ]);
   }
 
   function renderCourses(courses) {
     const container = document.getElementById('courses');
     adminCourses = courses;
+    clearChildren(container);
 
     if (!courses.length) {
-      container.innerHTML = '<p class="empty">Nenhuma inscrição registrada até o momento.</p>';
+      container.appendChild(el('p', { className: 'empty', text: 'Nenhum curso cadastrado até o momento.' }));
       return;
     }
 
-    container.innerHTML = courses.map((course) => `
-      <article class="course-card">
-        <div class="course-header">
-          <div>
-            <div class="course-title">${course.title}</div>
-            <div class="course-meta">Modalidade: ${course.modality} | Data: ${formatCourseDate(course.starts_at)} | Instrutor: ${course.instructor_name}</div>
-          </div>
-          <div class="course-meta">Inscritos: ${course.inscritos.length} | Limite: ${course.capacity_limit ?? 'Nao definido'}</div>
-        </div>
-        <p class="course-description">${course.description}</p>
-        <div class="course-admin-actions">
-          <span class="pill ${course.status === 'encerrado' ? 'closed' : ''}">${getStatusLabel(course.status)}</span>
-          <span class="pill">Vagas: ${course.inscritos.length} / ${course.capacity_limit ?? 'Nao definido'}</span>
-          <button
-            type="button"
-            class="toggle-btn"
-            data-course-id="${course.id}"
-            data-course-title="${course.title}"
-            data-next-status="${course.status === 'encerrado' ? 'aberto' : 'encerrado'}"
-          >
-            ${course.status === 'encerrado' ? 'Reabrir vagas' : 'Encerrar vagas'}
-          </button>
-          <button
-            type="button"
-            class="danger-btn delete-course-btn"
-            data-course-id="${course.id}"
-            data-course-title="${course.title}"
-          >
-            Excluir curso
-          </button>
-        </div>
-        <form class="capacity-form" data-course-id="${course.id}" data-course-title="${course.title}">
-          <label for="capacity-${course.id}">Limite de vagas</label>
-          <input id="capacity-${course.id}" type="number" min="1" step="1" value="${course.capacity_limit ?? ''}" placeholder="Ex.: 30" required>
-          <button type="submit" class="toggle-btn capacity-save-btn">Salvar limite</button>
-        </form>
-        <table>
-          <thead>
-            <tr>
-              <th>Nome</th>
-              <th>Telefone</th>
-              <th>Matrícula</th>
-              <th class="table-actions">Ação</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${course.inscritos.map((person) => `
-              <tr>
-                <td>${person.nome_completo}</td>
-                <td>${person.numero || '-'}</td>
-                <td>${person.matricula}</td>
-                <td>
-                  <button
-                    type="button"
-                    class="remove-btn"
-                    data-enrollment-id="${person.enrollment_id}"
-                    data-student-name="${person.nome_completo}"
-                    data-course-title="${course.title}"
-                  >
-                    Excluir
-                  </button>
-                </td>
-              </tr>
-            `).join('')}
-          </tbody>
-        </table>
-      </article>
-    `).join('');
+    for (const course of courses) {
+      const enrolledCount = (course.inscritos || []).length;
+      const limitText = course.capacity_limit ?? 'Nao definido';
+
+      const toggleButton = el('button', {
+        type: 'button',
+        className: 'toggle-btn',
+        text: course.status === 'encerrado' ? 'Reabrir vagas' : 'Encerrar vagas',
+        dataset: {
+          courseId: course.id,
+          courseTitle: course.title,
+          nextStatus: course.status === 'encerrado' ? 'aberto' : 'encerrado',
+        },
+      });
+
+      const deleteButton = el('button', {
+        type: 'button',
+        className: 'danger-btn delete-course-btn',
+        text: 'Excluir curso',
+        dataset: {
+          courseId: course.id,
+          courseTitle: course.title,
+        },
+      });
+
+      const capacityInputId = `capacity-${course.id}`;
+      const capacityForm = el('form', {
+        className: 'capacity-form',
+        dataset: {
+          courseId: course.id,
+          courseTitle: course.title,
+        },
+      }, [
+        el('label', { htmlFor: capacityInputId, text: 'Limite de vagas' }),
+        el('input', {
+          id: capacityInputId,
+          type: 'number',
+          min: '1',
+          step: '1',
+          value: course.capacity_limit ?? '',
+          placeholder: 'Ex.: 30',
+          required: true,
+        }),
+        el('button', {
+          type: 'submit',
+          className: 'toggle-btn capacity-save-btn',
+          text: 'Salvar limite',
+        }),
+      ]);
+
+      const card = el('article', { className: 'course-card' }, [
+        el('div', { className: 'course-header' }, [
+          el('div', {}, [
+            el('div', { className: 'course-title', text: course.title }),
+            el('div', {
+              className: 'course-meta',
+              text: `Modalidade: ${course.modality} | Data: ${formatRecifeDateTime(course.starts_at)} | Instrutor: ${course.instructor_name}`,
+            }),
+          ]),
+          el('div', {
+            className: 'course-meta',
+            text: `Inscritos: ${enrolledCount} | Limite: ${limitText}`,
+          }),
+        ]),
+        el('p', { className: 'course-description', text: course.description }),
+        el('div', { className: 'course-admin-actions' }, [
+          el('span', {
+            className: `pill ${course.status === 'encerrado' ? 'closed' : ''}`,
+            text: getStatusLabel(course.status),
+          }),
+          el('span', {
+            className: 'pill',
+            text: `Vagas: ${enrolledCount} / ${limitText}`,
+          }),
+          toggleButton,
+          deleteButton,
+        ]),
+        capacityForm,
+        buildInscritosTable(course),
+      ]);
+
+      container.appendChild(card);
+    }
   }
 
   async function reloadAdminCourses(sessionToken, successMessage) {
@@ -539,13 +584,14 @@
     }
 
     const startsAtValue = document.getElementById('course-starts-at').value;
+    const startsAtIso = startsAtValue ? new Date(`${startsAtValue}:00-03:00`).toISOString() : '';
     try {
       await callPortalAuthWithSession({
         action: 'admin_create_course',
         title: document.getElementById('course-title').value.trim(),
         description: document.getElementById('course-description').value.trim(),
         instructorName: document.getElementById('course-instructor').value.trim(),
-        startsAt: new Date(startsAtValue).toISOString(),
+        startsAt: startsAtIso,
         modality: document.getElementById('course-modality').value,
         capacityLimit: document.getElementById('course-capacity-limit').value,
         location: document.getElementById('course-location').value.trim()
