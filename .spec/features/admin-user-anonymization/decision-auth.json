@@ -1,0 +1,6 @@
+{
+  "conflictId": "impacto:auth-hardening-recovery",
+  "choice": "prosseguir",
+  "answer": "Anonimizar conta após validação institucional externa (libera e-mail/matrícula e preserva contagens históricas; expurgo de tokens/sessões em 30 dias).",
+  "source": "Resposta do usuário no pedido inicial, em DEC-004/014, e autorização de evolução das ondas 2–5, 2026-12-04."
+}

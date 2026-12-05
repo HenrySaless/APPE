@@ -1,11 +1,11 @@
 {
   "feature": "sec-fundacao-hardening-rbac",
-  "timestamp": "2026-12-04T16:38:54.569Z",
-  "gitRev": "a246784",
+  "timestamp": "2026-12-05T18:28:36.761Z",
+  "gitRev": "4317280",
   "command": "node --test --test-reporter=tap",
   "reporter": "tap",
   "exitCode": 0,
-  "testsParsed": 14,
+  "testsParsed": 35,
   "results": {
     "AC-001": {
       "status": "pass",

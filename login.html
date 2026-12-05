@@ -278,6 +278,52 @@
     font-size: 0.82rem;
     line-height: 1.6;
   }
+  .login-links {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 0.75rem;
+  }
+  .text-link {
+    color: var(--navy);
+    font-size: 0.88rem;
+    font-weight: 700;
+    text-decoration: none;
+  }
+  .text-link:hover {
+    text-decoration: underline;
+  }
+  .magic-link-toggle {
+    margin-top: 1.25rem;
+    padding-top: 1rem;
+    border-top: 1px solid rgba(28,31,107,0.1);
+  }
+  .magic-link-toggle summary {
+    cursor: pointer;
+    color: var(--muted);
+    font-size: 0.86rem;
+    font-weight: 700;
+    list-style: none;
+  }
+  .magic-link-toggle summary:hover {
+    color: var(--navy);
+  }
+  .magic-link-toggle form {
+    margin-top: 0.9rem;
+  }
+  .submit-secondary {
+    width: 100%;
+    border: 1px solid rgba(28,31,107,0.2);
+    border-radius: 14px;
+    padding: 0.85rem 1rem;
+    background: #fff;
+    color: var(--navy);
+    font-size: 0.92rem;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .submit-secondary:hover {
+    background: #f5f6fb;
+  }
   @media (max-width: 920px) {
     .page { grid-template-columns: 1fr; }
     .hero { padding: 2rem 1.4rem; gap: 2rem; }
@@ -334,7 +380,7 @@
           <span id="course-summary-text">Após autenticar, você poderá retornar para os cursos e finalizar sua inscrição.</span>
         </div>
 
-        <div class="status-box" id="status-box"></div>
+        <div class="status-box" id="status-box" role="status" aria-live="polite"></div>
 
         <div class="toggle-bar" role="tablist" aria-label="Alternar autenticação">
           <button type="button" id="login-tab" class="active">Login</button>
@@ -353,15 +399,26 @@
 
             <div class="field">
               <label for="login-password">Senha</label>
-              <input id="login-password" name="password" type="password" placeholder="Digite sua senha" minlength="6" required>
+              <input id="login-password" name="password" type="password" placeholder="Digite sua senha" required>
             </div>
 
             <button class="submit" type="submit">Entrar</button>
           </form>
-          <p class="helper" style="margin-top:0.85rem;">
-            Esqueceu sua senha?
-            <a href="forgot-password/" style="color:var(--navy);font-weight:700;">Solicitar recuperacao</a>
-          </p>
+
+          <div class="login-links">
+            <a class="text-link" href="forgot-password/">Esqueci minha senha</a>
+          </div>
+
+          <details class="magic-link-toggle">
+            <summary>Prefere entrar sem senha? Receber link por e-mail</summary>
+            <form id="magic-link-form">
+              <div class="field">
+                <label for="magic-email">E-mail cadastrado</label>
+                <input id="magic-email" type="email" autocomplete="email" placeholder="usuario@dominio.com" required>
+              </div>
+              <button class="submit-secondary" type="submit">Enviar link de acesso</button>
+            </form>
+          </details>
         </section>
 
         <section class="auth-pane" id="register-pane">
@@ -390,13 +447,13 @@
 
               <div class="field">
                 <label for="register-password">Senha</label>
-                <input id="register-password" name="password" type="password" placeholder="Minimo 6 caracteres" minlength="6" required>
-                <span class="helper">Use pelo menos 6 caracteres.</span>
+                <input id="register-password" name="password" type="password" placeholder="8 a 128 caracteres" minlength="8" maxlength="128" required>
+                <span class="helper">Use pelo menos 8 caracteres.</span>
               </div>
 
               <div class="field">
                 <label for="register-confirmPassword">Confirmar senha</label>
-                <input id="register-confirmPassword" name="confirmPassword" type="password" placeholder="Repita a senha" minlength="6" required>
+                <input id="register-confirmPassword" name="confirmPassword" type="password" placeholder="Repita a senha" minlength="8" maxlength="128" required>
               </div>
             </div>
 
@@ -416,7 +473,7 @@
 
   const params = new URLSearchParams(window.location.search);
   const matriculaPattern = /^\d{9}\/\d{2}$/;
-  const passwordPattern = /^.{6,}$/;
+  const passwordPattern = /^.{8,128}$/s;
 
   const statusBox = document.getElementById('status-box');
   const courseSummaryText = document.getElementById('course-summary-text');
@@ -427,6 +484,38 @@
   const registerPane = document.getElementById('register-pane');
   const loginForm = document.getElementById('login-form');
   const registerForm = document.getElementById('register-form');
+
+  async function completePortalLogin(payload) {
+    setStoredSession({ token: payload.token, expiresAt: payload.expiresAt, profile: payload.profile, isAdmin: payload.isAdmin });
+    redirectAfterAuth();
+  }
+
+  document.getElementById('magic-link-form').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    if (form.getAttribute('aria-busy') === 'true') return;
+    setAuthFormBusy(form, true);
+    try {
+      await callPortalAuth({ action: 'request_magic_link', email: document.getElementById('magic-email').value });
+      showStatus('Se houver uma conta ativa para este e-mail, enviaremos um link de acesso.', 'success');
+    } catch {
+      showStatus('Se houver uma conta ativa para este e-mail, enviaremos um link de acesso.', 'success');
+    } finally {
+      setAuthFormBusy(form, false);
+    }
+  });
+
+  async function handleLoginLinks() {
+    const magicToken = params.get('magic_token');
+    if (!magicToken) return;
+    history.replaceState({}, document.title, `${location.pathname}${location.hash}`);
+    try {
+      const payload = await callPortalAuth({ action: 'consume_magic_link', token: magicToken });
+      await completePortalLogin(payload);
+    } catch (error) {
+      showStatus(error.message || 'Link inválido ou expirado.', 'error');
+    }
+  }
 
   function getCourseTarget() {
     const curso = params.get('curso');
@@ -450,6 +539,16 @@
   function showStatus(message, type) {
     statusBox.textContent = message;
     statusBox.className = `status-box show${type ? ` ${type}` : ''}`;
+  }
+
+  function setAuthFormBusy(form, busy) {
+    const button = form.querySelector('button[type="submit"]');
+    if (!button) return;
+    if (busy) button.dataset.idleLabel = button.textContent || '';
+    button.disabled = busy;
+    button.textContent = busy ? 'Aguarde...' : (button.dataset.idleLabel || button.textContent);
+    form.querySelectorAll('input').forEach((input) => { input.disabled = busy; });
+    form.setAttribute('aria-busy', String(busy));
   }
 
   function switchMode(mode) {
@@ -501,11 +600,11 @@
   }
 
   function validateRegisterPasswords(passwordInput, confirmInput) {
-    const password = passwordInput.value.trim();
-    const confirmPassword = confirmInput.value.trim();
+    const password = passwordInput.value;
+    const confirmPassword = confirmInput.value;
 
     if (!passwordPattern.test(password)) {
-      passwordInput.setCustomValidity('Use pelo menos 6 caracteres.');
+      passwordInput.setCustomValidity('Use de 8 a 128 caracteres.');
       passwordInput.reportValidity();
       return false;
     }
@@ -549,16 +648,18 @@
 
   loginForm.addEventListener('submit', async (event) => {
     event.preventDefault();
+    if (loginForm.getAttribute('aria-busy') === 'true') return;
 
     const matriculaInput = document.getElementById('login-matricula');
     const passwordInput = document.getElementById('login-password');
     if (!validateMatriculaInput(matriculaInput)) return;
 
+    setAuthFormBusy(loginForm, true);
     try {
       const payload = await callPortalAuth({
         action: 'login',
         matricula: matriculaInput.value.trim(),
-        password: passwordInput.value.trim()
+        password: passwordInput.value
       });
 
       persistAuth(payload);
@@ -566,11 +667,14 @@
       redirectAfterAuth();
     } catch (error) {
       showStatus(error.message || 'Nao foi possivel entrar.', 'error');
+    } finally {
+      setAuthFormBusy(loginForm, false);
     }
   });
 
   registerForm.addEventListener('submit', async (event) => {
     event.preventDefault();
+    if (registerForm.getAttribute('aria-busy') === 'true') return;
 
     const nomeCompletoInput = document.getElementById('register-nomeCompleto');
     const emailInput = document.getElementById('register-email');
@@ -582,6 +686,7 @@
     if (!validateMatriculaInput(matriculaInput)) return;
     if (!validateRegisterPasswords(passwordInput, confirmInput)) return;
 
+    setAuthFormBusy(registerForm, true);
     try {
       const payload = await callPortalAuth({
         action: 'register',
@@ -589,8 +694,8 @@
         email: emailInput.value.trim(),
         numero: numeroInput.value.trim(),
         matricula: matriculaInput.value.trim(),
-        password: passwordInput.value.trim(),
-        confirmPassword: confirmInput.value.trim()
+        password: passwordInput.value,
+        confirmPassword: confirmInput.value
       });
 
       persistAuth(payload);
@@ -598,10 +703,13 @@
       redirectAfterAuth();
     } catch (error) {
       showStatus(error.message || 'Nao foi possivel criar a conta.', 'error');
+    } finally {
+      setAuthFormBusy(registerForm, false);
     }
   });
 
   updateCourseSummary();
+  handleLoginLinks();
 </script>
 </body>
 </html>

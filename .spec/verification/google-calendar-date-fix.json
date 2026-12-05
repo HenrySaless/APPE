@@ -1,0 +1,26 @@
+{
+  "feature": "google-calendar-date-fix",
+  "timestamp": "2026-12-05T18:28:40.960Z",
+  "gitRev": "4317280",
+  "command": "node --test --test-reporter=tap",
+  "reporter": "tap",
+  "exitCode": 0,
+  "testsParsed": 35,
+  "results": {
+    "AC-017": {
+      "status": "pass",
+      "testName": "AC-017: Google Calendar receives the course day in day/month order @spec:AC-017",
+      "method": "tap"
+    }
+  },
+  "principles": {
+    "P-003": {
+      "status": "pass",
+      "testName": "P-003: Funções privilegiadas e dados privados protegidos no banco @principle:P-003"
+    },
+    "P-004": {
+      "status": "pass",
+      "testName": "P-004: Dados pessoais nunca em log nem HTML inseguro @principle:P-004"
+    }
+  }
+}

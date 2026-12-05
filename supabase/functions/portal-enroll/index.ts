@@ -1,7 +1,7 @@
 import { adminClient, jsonResponse, sha256Hex } from "../_shared/db.ts"
 import { buildCorsHeaders, handleCors } from "../_shared/cors.ts"
-import { escapeHtml, sendTransactionalEmail } from "../_shared/email.ts"
 import { buildGoogleCalendarUrl } from "../_shared/google-calendar.ts"
+import { wakeNotificationOutbox } from "../_shared/outbox.ts"
 import { requireSession } from "../_shared/auth.ts"
 
 function formatCourseDate(value: string) {
@@ -15,45 +15,6 @@ function formatCourseDate(value: string) {
   }).format(new Date(value))
 }
 
-async function sendConfirmationEmail(payload: {
-  email: string
-  name: string
-  courseTitle: string
-  courseMode: string
-  courseDate: string
-  courseLabel?: string | null
-  courseLocation?: string | null
-  googleCalendarUrl?: string | null
-}) {
-  const html = `
-    <div style="font-family: Arial, sans-serif; color: #1a1a2e; line-height: 1.6;">
-      <h2>Confirmacao de inscricao - APPE</h2>
-      <p>Ola, ${escapeHtml(payload.name)}.</p>
-      <p>Sua inscricao foi registrada com sucesso.</p>
-      <ul>
-        <li><strong>Curso:</strong> ${escapeHtml(payload.courseTitle)}</li>
-        <li><strong>Modalidade:</strong> ${escapeHtml(payload.courseMode)}</li>
-        <li><strong>Data:</strong> ${escapeHtml(payload.courseDate)}</li>
-        ${payload.courseLabel ? `<li><strong>Periodo:</strong> ${escapeHtml(payload.courseLabel)}</li>` : ""}
-        ${payload.courseLocation ? `<li><strong>Local:</strong> ${escapeHtml(payload.courseLocation)}</li>` : ""}
-      </ul>
-      ${
-        payload.googleCalendarUrl
-          ? `<p><a href="${escapeHtml(payload.googleCalendarUrl)}" target="_blank" rel="noreferrer">Adicionar lembrete no Google Agenda</a></p>`
-          : ""
-      }
-      <p>Academia de Policia Penal de Pernambuco</p>
-    </div>
-  `
-
-  return await sendTransactionalEmail({
-    to: [{ email: payload.email, name: payload.name }],
-    subject: `Confirmacao de inscricao - ${payload.courseTitle}`,
-    html,
-    tags: ["course-enrollment"],
-  })
-}
-
 Deno.serve(async (req) => {
   const corsResponse = handleCors(req)
   if (corsResponse) return corsResponse
@@ -65,7 +26,8 @@ Deno.serve(async (req) => {
     }
 
     const { session, errorResponse } = await requireSession(req, adminClient, responseHeaders, { sha256: sha256Hex })
-    if (errorResponse || !session) return errorResponse
+    if (errorResponse) return errorResponse
+    if (!session) return jsonResponse({ error: "Sessão inválida." }, { status: 401, headers: responseHeaders })
 
     const body = await req.json()
     const courseId = String(body.courseId ?? "").trim()
@@ -75,7 +37,7 @@ Deno.serve(async (req) => {
 
     const { data: course, error: courseError } = await adminClient
       .from("portal_courses")
-      .select("id, title, description, instructor_name, starts_at, modality, location, status, capacity_limit")
+      .select("id, title, description, instructor_name, starts_at, modality, location, status, capacity_limit, publication_status, archived_at")
       .eq("id", courseId)
       .maybeSingle()
 
@@ -84,7 +46,7 @@ Deno.serve(async (req) => {
       return jsonResponse({ error: "Curso nao encontrado." }, { status: 404, headers: responseHeaders })
     }
 
-    if (course.status === "encerrado") {
+    if (course.publication_status !== "published" || course.archived_at || course.status === "encerrado") {
       return jsonResponse({ error: "Vagas encerradas para este curso." }, { status: 400, headers: responseHeaders })
     }
 
@@ -100,15 +62,23 @@ Deno.serve(async (req) => {
     const courseLocation = course.location ? String(course.location) : null
     const courseInstructor = String(course.instructor_name)
 
+    const { data: sessions, error: sessionsError } = await adminClient.from("portal_course_sessions")
+      .select("starts_at,ends_at,location,sort_order").eq("course_id", courseId).order("sort_order").order("starts_at")
+    if (sessionsError) throw sessionsError
+    const firstSession = sessions?.[0]
+    const calendarDate = firstSession ? formatCourseDate(firstSession.starts_at) : courseDate
+
     const calendarUrl = buildGoogleCalendarUrl({
       title: courseTitle,
-      data: courseDate,
+      data: calendarDate,
       label: courseLabel,
-      local: courseLocation,
+      local: firstSession?.location || courseLocation,
       modalidade: courseMode,
+      startsAt: firstSession?.starts_at || course.starts_at,
+      endsAt: firstSession?.ends_at || undefined,
     })
 
-    const { data: enrollmentAttempt, error: enrollError } = await adminClient
+    const { data: enrollmentAttemptData, error: enrollError } = await adminClient
       .rpc("portal_attempt_course_enrollment", {
         p_user_id: session.user.id,
         p_course_id: courseId,
@@ -124,6 +94,13 @@ Deno.serve(async (req) => {
       .single()
 
     if (enrollError) throw enrollError
+    const enrollmentAttempt = enrollmentAttemptData as {
+      enrollment_id: string | null
+      enrolled_count: number
+      capacity_limit: number
+      course_status: string
+      outcome: string
+    } | null
     if (!enrollmentAttempt) {
       throw new Error("Nao foi possivel registrar a inscricao.")
     }
@@ -136,16 +113,7 @@ Deno.serve(async (req) => {
       return jsonResponse({ error: "Vagas encerradas para este curso." }, { status: 400, headers: responseHeaders })
     }
 
-    const emailResult = await sendConfirmationEmail({
-      email: session.user.email,
-      name: session.user.nome_completo,
-      courseTitle,
-      courseMode,
-      courseDate,
-      courseLabel,
-      courseLocation,
-      googleCalendarUrl: calendarUrl,
-    })
+    wakeNotificationOutbox(crypto.randomUUID())
 
     return jsonResponse({
       success: true,
@@ -156,8 +124,8 @@ Deno.serve(async (req) => {
       capacityLimit: enrollmentAttempt.capacity_limit,
       courseStatus: enrollmentAttempt.course_status,
       googleCalendarUrl: calendarUrl,
-      emailDelivered: emailResult.delivered,
-      emailReason: emailResult.reason,
+      emailDelivered: false,
+      emailQueued: true,
     }, { headers: responseHeaders })
   } catch (error) {
     return jsonResponse({

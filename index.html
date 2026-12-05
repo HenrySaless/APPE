@@ -261,6 +261,7 @@
     <a href="#inicio">Início</a>
     <a href="#cursos" class="active" data-nav-page="online">Cursos Online</a>
     <a href="#cursos" data-nav-page="presencial">Cursos Presenciais</a>
+    <a href="ementas.html">Ementas</a>
     <a href="#sobre">Sobre</a>
     <div id="nav-auth-actions"><a href="login.html" class="nav-cta">Login / Inscrição</a></div>
   </div>
@@ -389,6 +390,7 @@
     <a href="#inicio">Início</a>
     <a href="#cursos" data-nav-page="online">Cursos Online</a>
     <a href="#cursos" data-nav-page="presencial">Cursos Presenciais</a>
+    <a href="ementas.html">Ementas</a>
     <a href="#sobre">Sobre</a>
     <span id="footer-auth-actions"><a href="login.html">Login / Inscrição</a></span>
   </div>
@@ -424,6 +426,7 @@ function transformCourse(record) {
   const recifeParts = getRecifeDateParts(record.starts_at);
   return {
     id: record.id,
+    slug: record.slug,
     title: record.title,
     description: record.description,
     instrutor: record.instructor_name,
@@ -538,6 +541,8 @@ async function subscribeCourse(course, page) {
     let message = `Inscricao confirmada para "${course.title}" em nome de ${currentUser.nome_completo}.`;
     if (payload.emailDelivered) {
       message += ' A confirmacao foi enviada para o e-mail cadastrado.';
+    } else if (payload.emailQueued) {
+      message += ' A confirmação de e-mail está na fila de envio.';
     } else {
       message += ' A inscricao foi salva, mas a confirmacao por e-mail nao pôde ser enviada agora.';
     }
@@ -904,7 +909,7 @@ function renderCourses(page, filter) {
             text: statusLabel[course.status] || course.status,
           }),
         ]),
-        el('div', { className: 'course-title', text: course.title }),
+        el('a', { className: 'course-title', href: `curso.html?slug=${encodeURIComponent(course.slug || '')}`, text: course.title, attrs: { 'aria-label': `Detalhes do curso ${course.title}` } }),
         el('div', { className: 'course-meta' }, metaRows),
         el('div', { className: 'course-footer' }, [footerActions]),
       ]);

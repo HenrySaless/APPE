@@ -14,6 +14,8 @@
     "lib/portal-auth.js",
     "lib/portal-session.js",
     "supabase/functions/_shared/auth.ts",
+    "supabase/functions/_shared/password-policy.ts",
+    "supabase/functions/_shared/google-calendar.ts",
     "supabase/functions/_shared/audit.ts",
     "supabase/functions/_shared/rate-limit.ts",
     "supabase/functions/_shared/cors.ts",

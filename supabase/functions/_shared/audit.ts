@@ -17,7 +17,7 @@ export type AuditEntryInput = {
 
 export type AuditClient = {
   from(table: string): {
-    insert(row: Record<string, unknown>): Promise<{ error: unknown }> | { error: unknown }
+    insert(row: Record<string, unknown>): PromiseLike<{ error: unknown }> | { error: unknown }
   }
 }
 

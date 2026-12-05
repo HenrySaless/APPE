@@ -16,7 +16,7 @@ export type RateLimitRpcClient = {
     fn: string,
     args: Record<string, unknown>,
   ): {
-    single(): Promise<{ data: unknown; error: unknown }>
+    single(): PromiseLike<{ data: unknown; error: unknown }>
   }
 }
 

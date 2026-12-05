@@ -1,0 +1,6 @@
+{
+  "conflictId": "impacto:sec-fundacao-hardening-rbac",
+  "choice": "prosseguir",
+  "answer": "Sim, prosseguir evoluindo os arquivos compartilhados entre as Ondas 2 a 5 preservando os invariantes da Onda 0/1.",
+  "source": "Resposta do usuário no pedido inicial sobre governança onp-spec, 2026-12-04."
+}

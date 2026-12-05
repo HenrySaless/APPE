@@ -41,10 +41,334 @@
       "codigo": "REVISAO_IMPACTO_PENDENTE",
       "feature": "sec-fundacao-hardening-rbac",
       "ref": ".spec\\features\\sec-fundacao-hardening-rbac\\governance.json",
-      "ocorrencias": 1,
+      "ocorrencias": 2,
       "primeiraVez": "2026-12-04T16:38:41.229Z",
-      "ultimaVez": "2026-12-04T16:38:41.231Z",
-      "gitRev": "a246784"
+      "ultimaVez": "2026-12-04T20:04:38.445Z",
+      "gitRev": "4317280"
+    },
+    "DOCUMENTO_NAO_PREENCHIDO::course-catalog-sessions::.spec\\features\\course-catalog-sessions\\governance.json": {
+      "codigo": "DOCUMENTO_NAO_PREENCHIDO",
+      "feature": "course-catalog-sessions",
+      "ref": ".spec\\features\\course-catalog-sessions\\governance.json",
+      "ocorrencias": 43,
+      "primeiraVez": "2026-12-04T19:45:40.237Z",
+      "ultimaVez": "2026-12-04T19:45:40.238Z",
+      "gitRev": "4317280"
+    },
+    "DOCUMENTO_RASCUNHO::course-catalog-sessions::.spec\\features\\course-catalog-sessions\\governance.json": {
+      "codigo": "DOCUMENTO_RASCUNHO",
+      "feature": "course-catalog-sessions",
+      "ref": ".spec\\features\\course-catalog-sessions\\governance.json",
+      "ocorrencias": 4,
+      "primeiraVez": "2026-12-04T19:45:40.238Z",
+      "ultimaVez": "2026-12-04T19:45:40.238Z",
+      "gitRev": "4317280"
+    },
+    "REVISAO_IMPACTO_PENDENTE::course-catalog-sessions::.spec\\features\\course-catalog-sessions\\governance.json": {
+      "codigo": "REVISAO_IMPACTO_PENDENTE",
+      "feature": "course-catalog-sessions",
+      "ref": ".spec\\features\\course-catalog-sessions\\governance.json",
+      "ocorrencias": 1,
+      "primeiraVez": "2026-12-04T19:45:40.238Z",
+      "ultimaVez": "2026-12-04T19:45:40.238Z",
+      "gitRev": "4317280"
+    },
+    "GOVERNANCA_AUSENTE::google-calendar-links::.spec\\features\\google-calendar-links\\governance.json": {
+      "codigo": "GOVERNANCA_AUSENTE",
+      "feature": "google-calendar-links",
+      "ref": ".spec\\features\\google-calendar-links\\governance.json",
+      "ocorrencias": 1,
+      "primeiraVez": "2026-12-04T19:45:40.238Z",
+      "ultimaVez": "2026-12-04T19:45:40.238Z",
+      "gitRev": "4317280"
+    },
+    "DOCUMENTO_AUSENTE::google-calendar-links::.spec\\features\\google-calendar-links\\governance.json": {
+      "codigo": "DOCUMENTO_AUSENTE",
+      "feature": "google-calendar-links",
+      "ref": ".spec\\features\\google-calendar-links\\governance.json",
+      "ocorrencias": 4,
+      "primeiraVez": "2026-12-04T19:45:40.238Z",
+      "ultimaVez": "2026-12-04T19:45:40.238Z",
+      "gitRev": "4317280"
+    },
+    "VINCULO_AUSENTE::google-calendar-links::.spec\\features\\google-calendar-links\\governance.json": {
+      "codigo": "VINCULO_AUSENTE",
+      "feature": "google-calendar-links",
+      "ref": ".spec\\features\\google-calendar-links\\governance.json",
+      "ocorrencias": 8,
+      "primeiraVez": "2026-12-04T19:45:40.238Z",
+      "ultimaVez": "2026-12-04T19:45:40.238Z",
+      "gitRev": "4317280"
+    },
+    "PEDIDO_CLIENTE_AUSENTE::google-calendar-links::.spec\\features\\google-calendar-links\\governance.json": {
+      "codigo": "PEDIDO_CLIENTE_AUSENTE",
+      "feature": "google-calendar-links",
+      "ref": ".spec\\features\\google-calendar-links\\governance.json",
+      "ocorrencias": 1,
+      "primeiraVez": "2026-12-04T19:45:40.238Z",
+      "ultimaVez": "2026-12-04T19:45:40.238Z",
+      "gitRev": "4317280"
+    },
+    "REVISAO_IMPACTO_PENDENTE::google-calendar-links::.spec\\features\\google-calendar-links\\governance.json": {
+      "codigo": "REVISAO_IMPACTO_PENDENTE",
+      "feature": "google-calendar-links",
+      "ref": ".spec\\features\\google-calendar-links\\governance.json",
+      "ocorrencias": 1,
+      "primeiraVez": "2026-12-04T19:45:40.238Z",
+      "ultimaVez": "2026-12-04T19:45:40.238Z",
+      "gitRev": "4317280"
+    },
+    "ID_DUPLICADO::sec-fundacao-hardening-rbac::ASM-001": {
+      "codigo": "ID_DUPLICADO",
+      "feature": "sec-fundacao-hardening-rbac",
+      "ref": "ASM-001",
+      "ocorrencias": 1,
+      "primeiraVez": "2026-12-04T19:45:40.238Z",
+      "ultimaVez": "2026-12-04T19:45:40.238Z",
+      "gitRev": "4317280"
+    },
+    "ARQUIVO_INEXISTENTE::course-catalog-sessions::T-001": {
+      "codigo": "ARQUIVO_INEXISTENTE",
+      "feature": "course-catalog-sessions",
+      "ref": "T-001",
+      "ocorrencias": 1,
+      "primeiraVez": "2026-12-04T19:45:40.238Z",
+      "ultimaVez": "2026-12-04T19:45:40.238Z",
+      "gitRev": "4317280"
+    },
+    "AC_SEM_TASK::course-catalog-sessions::AC-016": {
+      "codigo": "AC_SEM_TASK",
+      "feature": "course-catalog-sessions",
+      "ref": "AC-016",
+      "ocorrencias": 1,
+      "primeiraVez": "2026-12-04T19:45:40.238Z",
+      "ultimaVez": "2026-12-04T19:45:40.238Z",
+      "gitRev": "4317280"
+    },
+    "AC_SEM_TESTE::course-catalog-sessions::AC-013": {
+      "codigo": "AC_SEM_TESTE",
+      "feature": "course-catalog-sessions",
+      "ref": "AC-013",
+      "ocorrencias": 1,
+      "primeiraVez": "2026-12-04T19:45:40.239Z",
+      "ultimaVez": "2026-12-04T19:45:40.239Z",
+      "gitRev": "4317280"
+    },
+    "AC_SEM_TESTE::course-catalog-sessions::AC-014": {
+      "codigo": "AC_SEM_TESTE",
+      "feature": "course-catalog-sessions",
+      "ref": "AC-014",
+      "ocorrencias": 1,
+      "primeiraVez": "2026-12-04T19:45:40.239Z",
+      "ultimaVez": "2026-12-04T19:45:40.239Z",
+      "gitRev": "4317280"
+    },
+    "AC_SEM_TESTE::course-catalog-sessions::AC-015": {
+      "codigo": "AC_SEM_TESTE",
+      "feature": "course-catalog-sessions",
+      "ref": "AC-015",
+      "ocorrencias": 1,
+      "primeiraVez": "2026-12-04T19:45:40.239Z",
+      "ultimaVez": "2026-12-04T19:45:40.239Z",
+      "gitRev": "4317280"
+    },
+    "AC_SEM_TESTE::course-catalog-sessions::AC-016": {
+      "codigo": "AC_SEM_TESTE",
+      "feature": "course-catalog-sessions",
+      "ref": "AC-016",
+      "ocorrencias": 1,
+      "primeiraVez": "2026-12-04T19:45:40.239Z",
+      "ultimaVez": "2026-12-04T19:45:40.239Z",
+      "gitRev": "4317280"
+    },
+    "AC_SEM_TESTE::google-calendar-links::AC-017": {
+      "codigo": "AC_SEM_TESTE",
+      "feature": "google-calendar-links",
+      "ref": "AC-017",
+      "ocorrencias": 1,
+      "primeiraVez": "2026-12-04T19:45:40.239Z",
+      "ultimaVez": "2026-12-04T19:45:40.239Z",
+      "gitRev": "4317280"
+    },
+    "VERIFY_OBSOLETO::sec-fundacao-hardening-rbac::—": {
+      "codigo": "VERIFY_OBSOLETO",
+      "feature": "sec-fundacao-hardening-rbac",
+      "ref": "—",
+      "ocorrencias": 6,
+      "primeiraVez": "2026-12-04T19:45:40.239Z",
+      "ultimaVez": "2026-12-05T03:47:02.932Z",
+      "gitRev": "4317280"
+    },
+    "SPEC_AUSENTE::course-catalog-sessions::—": {
+      "codigo": "SPEC_AUSENTE",
+      "feature": "course-catalog-sessions",
+      "ref": "—",
+      "ocorrencias": 1,
+      "primeiraVez": "2026-12-04T19:52:21.178Z",
+      "ultimaVez": "2026-12-04T19:52:21.179Z",
+      "gitRev": "4317280"
+    },
+    "SPEC_AUSENTE::google-calendar-links::—": {
+      "codigo": "SPEC_AUSENTE",
+      "feature": "google-calendar-links",
+      "ref": "—",
+      "ocorrencias": 1,
+      "primeiraVez": "2026-12-04T19:52:21.179Z",
+      "ultimaVez": "2026-12-04T19:52:21.179Z",
+      "gitRev": "4317280"
+    },
+    "REVISAO_IMPACTO_PENDENTE::google-calendar-date-fix::.spec\\features\\google-calendar-date-fix\\governance.json": {
+      "codigo": "REVISAO_IMPACTO_PENDENTE",
+      "feature": "google-calendar-date-fix",
+      "ref": ".spec\\features\\google-calendar-date-fix\\governance.json",
+      "ocorrencias": 1,
+      "primeiraVez": "2026-12-04T20:04:38.444Z",
+      "ultimaVez": "2026-12-04T20:04:38.445Z",
+      "gitRev": "4317280"
+    },
+    "VERIFY_OBSOLETO::google-calendar-date-fix::—": {
+      "codigo": "VERIFY_OBSOLETO",
+      "feature": "google-calendar-date-fix",
+      "ref": "—",
+      "ocorrencias": 6,
+      "primeiraVez": "2026-12-04T20:04:38.445Z",
+      "ultimaVez": "2026-12-05T03:47:02.932Z",
+      "gitRev": "4317280"
+    },
+    "REVISAO_IMPACTO_PENDENTE::admin-user-anonymization::.spec\\features\\admin-user-anonymization\\governance.json": {
+      "codigo": "REVISAO_IMPACTO_PENDENTE",
+      "feature": "admin-user-anonymization",
+      "ref": ".spec\\features\\admin-user-anonymization\\governance.json",
+      "ocorrencias": 1,
+      "primeiraVez": "2026-12-04T20:14:05.223Z",
+      "ultimaVez": "2026-12-04T20:14:05.223Z",
+      "gitRev": "4317280"
+    },
+    "DECISAO_CLIENTE_PENDENTE::admin-user-anonymization::.spec\\features\\admin-user-anonymization\\governance.json": {
+      "codigo": "DECISAO_CLIENTE_PENDENTE",
+      "feature": "admin-user-anonymization",
+      "ref": ".spec\\features\\admin-user-anonymization\\governance.json",
+      "ocorrencias": 2,
+      "primeiraVez": "2026-12-04T20:14:05.224Z",
+      "ultimaVez": "2026-12-04T20:14:05.224Z",
+      "gitRev": "4317280"
+    },
+    "VERIFY_OBSOLETO::auth-hardening-recovery::—": {
+      "codigo": "VERIFY_OBSOLETO",
+      "feature": "auth-hardening-recovery",
+      "ref": "—",
+      "ocorrencias": 3,
+      "primeiraVez": "2026-12-04T20:14:05.224Z",
+      "ultimaVez": "2026-12-05T03:47:02.932Z",
+      "gitRev": "4317280"
+    },
+    "VERIFY_OBSOLETO::admin-user-anonymization::—": {
+      "codigo": "VERIFY_OBSOLETO",
+      "feature": "admin-user-anonymization",
+      "ref": "—",
+      "ocorrencias": 4,
+      "primeiraVez": "2026-12-05T02:57:50.049Z",
+      "ultimaVez": "2026-12-05T03:47:02.930Z",
+      "gitRev": "4317280"
+    },
+    "TASK_SEM_STATUS::diagnostic-wave-2-5::T-025": {
+      "codigo": "TASK_SEM_STATUS",
+      "feature": "diagnostic-wave-2-5",
+      "ref": "T-025",
+      "ocorrencias": 1,
+      "primeiraVez": "2026-12-05T02:57:50.050Z",
+      "ultimaVez": "2026-12-05T02:57:50.050Z",
+      "gitRev": "4317280"
+    },
+    "TASK_SEM_STATUS::diagnostic-wave-2-5::T-026": {
+      "codigo": "TASK_SEM_STATUS",
+      "feature": "diagnostic-wave-2-5",
+      "ref": "T-026",
+      "ocorrencias": 1,
+      "primeiraVez": "2026-12-05T02:57:50.050Z",
+      "ultimaVez": "2026-12-05T02:57:50.050Z",
+      "gitRev": "4317280"
+    },
+    "TASK_SEM_STATUS::diagnostic-wave-2-5::T-027": {
+      "codigo": "TASK_SEM_STATUS",
+      "feature": "diagnostic-wave-2-5",
+      "ref": "T-027",
+      "ocorrencias": 1,
+      "primeiraVez": "2026-12-05T02:57:50.050Z",
+      "ultimaVez": "2026-12-05T02:57:50.050Z",
+      "gitRev": "4317280"
+    },
+    "TASK_SEM_STATUS::diagnostic-wave-2-5::T-028": {
+      "codigo": "TASK_SEM_STATUS",
+      "feature": "diagnostic-wave-2-5",
+      "ref": "T-028",
+      "ocorrencias": 1,
+      "primeiraVez": "2026-12-05T02:57:50.050Z",
+      "ultimaVez": "2026-12-05T02:57:50.050Z",
+      "gitRev": "4317280"
+    },
+    "ARQUIVO_INEXISTENTE::diagnostic-wave-2-5::T-025": {
+      "codigo": "ARQUIVO_INEXISTENTE",
+      "feature": "diagnostic-wave-2-5",
+      "ref": "T-025",
+      "ocorrencias": 1,
+      "primeiraVez": "2026-12-05T02:57:50.050Z",
+      "ultimaVez": "2026-12-05T02:57:50.050Z",
+      "gitRev": "4317280"
+    },
+    "ARQUIVO_INEXISTENTE::diagnostic-wave-2-5::T-026": {
+      "codigo": "ARQUIVO_INEXISTENTE",
+      "feature": "diagnostic-wave-2-5",
+      "ref": "T-026",
+      "ocorrencias": 1,
+      "primeiraVez": "2026-12-05T02:57:50.050Z",
+      "ultimaVez": "2026-12-05T02:57:50.050Z",
+      "gitRev": "4317280"
+    },
+    "ARQUIVO_INEXISTENTE::diagnostic-wave-2-5::T-027": {
+      "codigo": "ARQUIVO_INEXISTENTE",
+      "feature": "diagnostic-wave-2-5",
+      "ref": "T-027",
+      "ocorrencias": 1,
+      "primeiraVez": "2026-12-05T02:57:50.050Z",
+      "ultimaVez": "2026-12-05T02:57:50.050Z",
+      "gitRev": "4317280"
+    },
+    "ARQUIVO_INEXISTENTE::diagnostic-wave-2-5::T-028": {
+      "codigo": "ARQUIVO_INEXISTENTE",
+      "feature": "diagnostic-wave-2-5",
+      "ref": "T-028",
+      "ocorrencias": 1,
+      "primeiraVez": "2026-12-05T02:57:50.050Z",
+      "ultimaVez": "2026-12-05T02:57:50.050Z",
+      "gitRev": "4317280"
+    },
+    "REVISAO_IMPACTO_PENDENTE::diagnostic-wave-2-5::.spec\\features\\diagnostic-wave-2-5\\governance.json": {
+      "codigo": "REVISAO_IMPACTO_PENDENTE",
+      "feature": "diagnostic-wave-2-5",
+      "ref": ".spec\\features\\diagnostic-wave-2-5\\governance.json",
+      "ocorrencias": 1,
+      "primeiraVez": "2026-12-05T02:58:42.309Z",
+      "ultimaVez": "2026-12-05T02:58:42.310Z",
+      "gitRev": "4317280"
+    },
+    "DECISAO_CLIENTE_PENDENTE::diagnostic-wave-2-5::.spec\\features\\diagnostic-wave-2-5\\governance.json": {
+      "codigo": "DECISAO_CLIENTE_PENDENTE",
+      "feature": "diagnostic-wave-2-5",
+      "ref": ".spec\\features\\diagnostic-wave-2-5\\governance.json",
+      "ocorrencias": 4,
+      "primeiraVez": "2026-12-05T02:58:42.310Z",
+      "ultimaVez": "2026-12-05T02:58:42.310Z",
+      "gitRev": "4317280"
+    },
+    "VERIFY_OBSOLETO::diagnostic-wave-2-5::—": {
+      "codigo": "VERIFY_OBSOLETO",
+      "feature": "diagnostic-wave-2-5",
+      "ref": "—",
+      "ocorrencias": 1,
+      "primeiraVez": "2026-12-05T03:47:02.932Z",
+      "ultimaVez": "2026-12-05T03:47:02.932Z",
+      "gitRev": "4317280"
     }
   }
 }

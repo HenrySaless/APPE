@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "large": false,
+  "documentationContract": "onp-docs-v1",
+  "domains": [
+    "enrollment",
+    "calendar"
+  ],
+  "clientRequest": "Corrigir o link do Google Calendar para respeitar a data do curso e não inverter dia/mês nem interpretar a hora como dia.",
+  "review": {
+    "summary": "Revisei os contratos de inscrição e segurança. A inclusão do helper no glob onp-spec e a correção do calendário preservam RPC de inscrição e dados. O parâmetro dates agora sai do primeiro DD/MM/YYYY validado; sem impacto em auth, RBAC ou schema.",
+    "reviewer": "Codex",
+    "conflicts": [],
+    "fingerprint": "5ba8cf0e67408635577eb2e5b39a2a0f6f09bf923aa6768c1c2338faa7410733",
+    "ownFingerprint": "c8ab0f6adb896f3e39da6ce7f05a7fa06ae301b8029947d618ad6f3d4f15296b",
+    "reviewedAt": "2026-12-04T20:05:14.870Z",
+    "documents": [
+      ".spec/features/auth-hardening-recovery/prd.md",
+      ".spec/features/auth-hardening-recovery/adr.md",
+      ".spec/features/auth-hardening-recovery/design.md",
+      ".spec/features/auth-hardening-recovery/spec.md",
+      ".spec/features/auth-hardening-recovery/tasks.md",
+      ".spec/features/auth-hardening-recovery/research.md",
+      ".spec/features/google-calendar-date-fix/prd.md",
+      ".spec/features/google-calendar-date-fix/adr.md",
+      ".spec/features/google-calendar-date-fix/design.md",
+      ".spec/features/google-calendar-date-fix/spec.md",
+      ".spec/features/google-calendar-date-fix/tasks.md",
+      ".spec/features/google-calendar-date-fix/research.md",
+      ".spec/features/sec-fundacao-hardening-rbac/prd.md",
+      ".spec/features/sec-fundacao-hardening-rbac/adr.md",
+      ".spec/features/sec-fundacao-hardening-rbac/design.md",
+      ".spec/features/sec-fundacao-hardening-rbac/spec.md",
+      ".spec/features/sec-fundacao-hardening-rbac/tasks.md",
+      ".spec/features/sec-fundacao-hardening-rbac/research.md",
+      ".spec/constituicao.md",
+      "onpspec.config.json"
+    ]
+  },
+  "decisions": []
+}

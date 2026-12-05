@@ -1,0 +1,41 @@
+{
+  "feature": "auth-hardening-recovery",
+  "timestamp": "2026-12-05T18:28:38.916Z",
+  "gitRev": "4317280",
+  "command": "node --test --test-reporter=tap",
+  "reporter": "tap",
+  "exitCode": 0,
+  "testsParsed": 35,
+  "results": {
+    "AC-018": {
+      "status": "pass",
+      "testName": "AC-018: new passwords enforce 8–128 literal characters without trimming @spec:AC-018",
+      "method": "tap"
+    },
+    "AC-019": {
+      "status": "pass",
+      "testName": "AC-019: recovery uses an exact email match and an identical public response @spec:AC-019",
+      "method": "tap"
+    },
+    "AC-020": {
+      "status": "pass",
+      "testName": "AC-020: password reset consumes the token and revokes sessions in one restricted RPC @spec:AC-020",
+      "method": "tap"
+    },
+    "AC-021": {
+      "status": "pass",
+      "testName": "AC-021: login and registration expose accessible busy state and prevent duplicate submits @spec:AC-021",
+      "method": "tap"
+    }
+  },
+  "principles": {
+    "P-003": {
+      "status": "pass",
+      "testName": "P-003: Funções privilegiadas e dados privados protegidos no banco @principle:P-003"
+    },
+    "P-004": {
+      "status": "pass",
+      "testName": "P-004: Dados pessoais nunca em log nem HTML inseguro @principle:P-004"
+    }
+  }
+}

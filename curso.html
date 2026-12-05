@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Detalhes do curso | APPE</title>
+  <link rel="stylesheet" href="styles/portal-layout.css">
+  <style>
+    main{max-width:900px;margin:3rem auto;padding:0 1rem}.course-card{background:#fff;border-radius:16px;padding:2rem;box-shadow:0 8px 30px #10213a18}.sessions{padding-left:1.2rem}.session{margin:1rem 0}.error{color:#9d2525}.meta{color:#536175}section{margin-top:1.5rem}h1{margin-bottom:.5rem}
+  </style>
+</head>
+<body>
+<main>
+  <a href="index.html">← Voltar ao catálogo</a>
+  <p id="status" role="status" aria-live="polite">Carregando curso…</p>
+  <article id="course" class="course-card" hidden></article>
+</main>
+<script src="appe.config.js"></script>
+<script type="module">
+  import { callPortalFunction } from './lib/portal-auth.js';
+  import { clearChildren, el } from './lib/dom.js';
+  import { formatRecifeDateTime } from './lib/date-utils.js';
+  const status = document.getElementById('status');
+  const container = document.getElementById('course');
+  const slug = new URLSearchParams(location.search).get('slug') || '';
+  try {
+    const result = await callPortalFunction('portal-courses', { action: 'get_course_detail', slug });
+    const course = result.course;
+    document.title = `${course.title} | APPE`;
+    if (slug !== course.slug) history.replaceState({}, '', `curso.html?slug=${encodeURIComponent(course.slug)}`);
+    const details = [
+      el('p', { className: 'meta', text: `${course.modality} · ${course.instructors || course.instructor_name || ''} · ${course.workload_hours} h` }),
+      el('p', { text: course.summary || course.description }),
+      el('p', { text: `Inscrições: ${course.status === 'aberto' ? 'abertas' : 'encerradas'} · ${result.enrolledCount}/${course.capacity_limit} vagas` }),
+    ];
+    if (course.objective_general) details.push(el('section', {}, [el('h2', { text: 'Objetivo geral' }), el('p', { text: course.objective_general })]));
+    if (course.program_content) details.push(el('section', {}, [el('h2', { text: 'Conteúdo programático' }), el('p', { text: course.program_content })]));
+    if (course.target_audience) details.push(el('section', {}, [el('h2', { text: 'Público-alvo' }), el('p', { text: course.target_audience })]));
+    if (course.prerequisites) details.push(el('section', {}, [el('h2', { text: 'Pré-requisitos' }), el('p', { text: course.prerequisites })]));
+    const list = el('ol', { className: 'sessions' }, (result.sessions || []).map((session) => el('li', { className: 'session' }, [
+      el('strong', { text: formatRecifeDateTime(session.starts_at) }),
+      el('span', { text: `${session.ends_at ? ` – ${formatRecifeDateTime(session.ends_at)}` : ' – Término não informado'} · ${session.location || course.location || 'Local a confirmar'}` }),
+    ])));
+    details.push(el('section', {}, [el('h2', { text: 'Encontros' }), list]));
+    clearChildren(container); container.append(...details); container.hidden = false; status.textContent = '';
+  } catch (error) { status.textContent = error.message || 'Curso indisponível.'; status.className = 'error'; }
+</script>
+</body>
+</html>

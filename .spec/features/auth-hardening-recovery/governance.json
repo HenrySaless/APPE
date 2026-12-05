@@ -1,0 +1,99 @@
+{
+  "version": 1,
+  "large": true,
+  "documentationContract": "onp-docs-v1",
+  "domains": [
+    "auth",
+    "security"
+  ],
+  "clientRequest": "Endurecer cadastro, recuperação e troca de senha: senha de 8 a 128 caracteres sem trim; respostas uniformes; consumo atômico de token e revogação de sessões após redefinição.",
+  "review": {
+    "summary": "Revisei PRD, ADR, TDD e spec da fundação de segurança e os contratos de recuperação. O PRD anterior deixava a política mínima de senha fora do escopo; DEC-016 foi aprovado e o usuário autorizou evoluir ondas 2–5 preservando contratos. Login legado continua aceitando hashes existentes; RPC é restrita a service_role e as respostas HTTP de recuperação são uniformes.",
+    "reviewer": "Codex",
+    "conflicts": [
+      {
+        "id": "impacto:sec-fundacao-hardening-rbac",
+        "automatic": true,
+        "feature": "sec-fundacao-hardening-rbac",
+        "summary": "A mudança interfere no domínio da feature sec-fundacao-hardening-rbac.",
+        "files": [
+          "supabase/functions/portal-auth/index.ts"
+        ],
+        "domains": [],
+        "rule": ".spec/features/sec-fundacao-hardening-rbac/prd.md"
+      },
+      {
+        "id": "policy-password-dec016",
+        "summary": "DEC-016 substitui a exclusão temporária da política de senha no PRD de segurança base.",
+        "rule": ".spec/features/sec-fundacao-hardening-rbac/prd.md#Escopo e exclusões"
+      }
+    ],
+    "fingerprint": "6dee71d4f76768f6042ea8c64b9cac6a37089333683dce9783607960455458c9",
+    "ownFingerprint": "75336aaee48fb4692661f4ba09f4270656788e3d893c6940da4199ea1efa597f",
+    "reviewedAt": "2026-12-04T20:04:23.889Z",
+    "documents": [
+      ".spec/features/auth-hardening-recovery/prd.md",
+      ".spec/features/auth-hardening-recovery/adr.md",
+      ".spec/features/auth-hardening-recovery/design.md",
+      ".spec/features/auth-hardening-recovery/spec.md",
+      ".spec/features/auth-hardening-recovery/tasks.md",
+      ".spec/features/auth-hardening-recovery/research.md",
+      ".spec/features/google-calendar-date-fix/prd.md",
+      ".spec/features/google-calendar-date-fix/adr.md",
+      ".spec/features/google-calendar-date-fix/design.md",
+      ".spec/features/google-calendar-date-fix/spec.md",
+      ".spec/features/google-calendar-date-fix/tasks.md",
+      ".spec/features/google-calendar-date-fix/research.md",
+      ".spec/features/sec-fundacao-hardening-rbac/prd.md",
+      ".spec/features/sec-fundacao-hardening-rbac/adr.md",
+      ".spec/features/sec-fundacao-hardening-rbac/design.md",
+      ".spec/features/sec-fundacao-hardening-rbac/spec.md",
+      ".spec/features/sec-fundacao-hardening-rbac/tasks.md",
+      ".spec/features/sec-fundacao-hardening-rbac/research.md",
+      ".spec/constituicao.md",
+      "onpspec.config.json"
+    ]
+  },
+  "decisions": [
+    {
+      "conflictId": "impacto:sec-fundacao-hardening-rbac",
+      "choice": "prosseguir",
+      "answer": "Aprovo tudo",
+      "source": "Resposta do usuário à pergunta sobre decisões pendentes DEC-001, DEC-002, DEC-005, DEC-006 e DEC-016, 2026-12-04. O usuário também autorizou as ondas 2–5 preservando os contratos da onda 0/1.",
+      "fingerprint": "28c9af118f1c62dedb1411b3fbbcded1ee8896ebe9e83c76109a1c11906a51a8",
+      "ownFingerprint": "25132fd87e4d548d4bea8164e7243554eb8be7460e4bc947ff69a392810bb86b",
+      "conflictFingerprint": "3d28bf0ebf3af6cbf02ccc8bd337b2e11e9899a228196449c4491c19f1c97e35",
+      "answeredAt": "2026-12-04T20:01:51.090Z"
+    },
+    {
+      "conflictId": "policy-password-dec016",
+      "choice": "prosseguir",
+      "answer": "Aprovo tudo",
+      "source": "Resposta do usuário à pergunta sobre decisões pendentes DEC-001, DEC-002, DEC-005, DEC-006 e DEC-016, 2026-12-04; inclui explicitamente senha de 8 a 128 caracteres.",
+      "fingerprint": "28c9af118f1c62dedb1411b3fbbcded1ee8896ebe9e83c76109a1c11906a51a8",
+      "ownFingerprint": "25132fd87e4d548d4bea8164e7243554eb8be7460e4bc947ff69a392810bb86b",
+      "conflictFingerprint": "0113acefb5e146e2a1ab394f2447f56ab3cceca527203e56ac0d836c76d2d26d",
+      "answeredAt": "2026-12-04T20:01:58.426Z"
+    },
+    {
+      "conflictId": "impacto:sec-fundacao-hardening-rbac",
+      "choice": "prosseguir",
+      "answer": "Aprovo tudo",
+      "source": "Resposta do usuário à pergunta sobre decisões pendentes DEC-001, DEC-002, DEC-005, DEC-006 e DEC-016, 2026-12-04. O usuário também autorizou as ondas 2–5 preservando os contratos da onda 0/1.",
+      "fingerprint": "6dee71d4f76768f6042ea8c64b9cac6a37089333683dce9783607960455458c9",
+      "ownFingerprint": "75336aaee48fb4692661f4ba09f4270656788e3d893c6940da4199ea1efa597f",
+      "conflictFingerprint": "3d28bf0ebf3af6cbf02ccc8bd337b2e11e9899a228196449c4491c19f1c97e35",
+      "answeredAt": "2026-12-04T20:04:29.592Z"
+    },
+    {
+      "conflictId": "policy-password-dec016",
+      "choice": "prosseguir",
+      "answer": "Aprovo tudo",
+      "source": "Resposta do usuário à pergunta sobre decisões pendentes DEC-001, DEC-002, DEC-005, DEC-006 e DEC-016, 2026-12-04; inclui explicitamente senha de 8 a 128 caracteres.",
+      "fingerprint": "6dee71d4f76768f6042ea8c64b9cac6a37089333683dce9783607960455458c9",
+      "ownFingerprint": "75336aaee48fb4692661f4ba09f4270656788e3d893c6940da4199ea1efa597f",
+      "conflictFingerprint": "0113acefb5e146e2a1ab394f2447f56ab3cceca527203e56ac0d836c76d2d26d",
+      "answeredAt": "2026-12-04T20:04:30.050Z"
+    }
+  ]
+}

@@ -1,0 +1,5 @@
+{
+  "summary": "Revisei os contratos de inscrição e segurança. A inclusão do helper no glob onp-spec e a correção do calendário preservam RPC de inscrição e dados. O parâmetro dates agora sai do primeiro DD/MM/YYYY validado; sem impacto em auth, RBAC ou schema.",
+  "reviewer": "Codex",
+  "conflicts": []
+}

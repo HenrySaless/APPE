@@ -1,0 +1,5 @@
+{
+  "summary": "Revisei os contratos da fundação e do domínio de inscrição/calendário. A alteração afeta apenas o parser de URL dates: mantém payload, segurança, sessão, migrações e resposta de portal-enroll. Nenhum conflito encontrado; sessões múltiplas e horário exato permanecem fora do escopo desta correção.",
+  "reviewer": "Codex",
+  "conflicts": []
+}

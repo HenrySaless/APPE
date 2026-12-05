@@ -6,21 +6,20 @@ function toGoogleDate(date: Date) {
   return `${date.getUTCFullYear()}${pad(date.getUTCMonth() + 1)}${pad(date.getUTCDate())}`
 }
 
-function extractYear(label?: string) {
-  if (!label) return null
-  const match = label.match(/(20\d{2})/)
-  return match ? Number(match[1]) : null
-}
+function extractCourseDate(courseDate?: string) {
+  const match = courseDate?.match(/\b(\d{1,2})\/(\d{1,2})\/(20\d{2})\b/)
+  if (!match) return null
 
-function extractMonth(courseDate?: string) {
-  if (!courseDate) return null
-  const match = courseDate.match(/\/(\d{2})/)
-  return match ? Number(match[1]) : null
-}
+  const day = Number(match[1])
+  const month = Number(match[2])
+  const year = Number(match[3])
+  const date = new Date(Date.UTC(year, month - 1, day))
 
-function extractDays(courseDate?: string) {
-  if (!courseDate) return []
-  return [...courseDate.matchAll(/(\d{2})/g)].map((item) => Number(item[1]))
+  if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) {
+    return null
+  }
+
+  return { year, month, day }
 }
 
 export function buildGoogleCalendarUrl(course: {
@@ -29,10 +28,10 @@ export function buildGoogleCalendarUrl(course: {
   label?: string | null
   local?: string | null
   modalidade: string
+  startsAt?: string | null
+  endsAt?: string | null
 }) {
-  const year = extractYear(course.label ?? undefined)
-  const month = extractMonth(course.data)
-  const days = extractDays(course.data)
+  const courseDate = extractCourseDate(course.data)
 
   const details = [
     `Curso: ${course.title}`,
@@ -54,13 +53,15 @@ export function buildGoogleCalendarUrl(course: {
     params.set("location", course.local)
   }
 
-  if (year && month && days.length >= 2) {
-    const start = new Date(Date.UTC(year, month - 1, days[0]))
-    const end = new Date(Date.UTC(year, month - 1, days[1] + 1))
-    params.set("dates", `${toGoogleDate(start)}/${toGoogleDate(end)}`)
-  } else if (year && month && days.length >= 1) {
-    const start = new Date(Date.UTC(year, month - 1, days[0]))
-    const end = new Date(Date.UTC(year, month - 1, days[0] + 1))
+  const startTimestamp = course.startsAt ? new Date(course.startsAt) : null
+  const endTimestamp = course.endsAt ? new Date(course.endsAt) : null
+  if (startTimestamp && endTimestamp && Number.isFinite(startTimestamp.getTime())
+    && Number.isFinite(endTimestamp.getTime()) && endTimestamp > startTimestamp) {
+    const formatUtc = (date: Date) => `${date.getUTCFullYear()}${pad(date.getUTCMonth() + 1)}${pad(date.getUTCDate())}T${pad(date.getUTCHours())}${pad(date.getUTCMinutes())}${pad(date.getUTCSeconds())}Z`
+    params.set("dates", `${formatUtc(startTimestamp)}/${formatUtc(endTimestamp)}`)
+  } else if (courseDate) {
+    const start = new Date(Date.UTC(courseDate.year, courseDate.month - 1, courseDate.day))
+    const end = new Date(Date.UTC(courseDate.year, courseDate.month - 1, courseDate.day + 1))
     params.set("dates", `${toGoogleDate(start)}/${toGoogleDate(end)}`)
   }
 

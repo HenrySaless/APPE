@@ -1,0 +1,5 @@
+{
+  "summary": "Revisei os contratos de RBAC, auditoria, sessão, autenticação e relações de inscrição. A mudança acrescenta duas ações server-side admin no portal-auth e interface admin; preserva autorização por papel, não apaga inscrições, não copia PII para audit e mantém contratos de login/inscrição. DEC-004/014 e governança de ondas 2–5 foram aprovadas pelo usuário.",
+  "reviewer": "Codex",
+  "conflicts": []
+}

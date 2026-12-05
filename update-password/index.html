@@ -31,13 +31,13 @@
         <form class="is-hidden" id="update-password-form" novalidate>
           <div class="field">
             <label for="new-password">Nova senha</label>
-            <input id="new-password" name="newPassword" type="password" minlength="6" autocomplete="new-password" placeholder="Digite sua nova senha" required>
-            <span class="helper">A senha precisa ter no minimo 6 caracteres.</span>
+            <input id="new-password" name="newPassword" type="password" minlength="8" maxlength="128" autocomplete="new-password" placeholder="Digite sua nova senha" required>
+            <span class="helper">A senha precisa ter no mínimo 8 caracteres.</span>
           </div>
 
           <div class="field">
             <label for="confirm-password">Confirmar senha</label>
-            <input id="confirm-password" name="confirmPassword" type="password" minlength="6" autocomplete="new-password" placeholder="Repita sua nova senha" required>
+            <input id="confirm-password" name="confirmPassword" type="password" minlength="8" maxlength="128" autocomplete="new-password" placeholder="Repita sua nova senha" required>
           </div>
 
           <div class="actions">
@@ -45,6 +45,11 @@
             <a class="btn btn-secondary" href="../forgot-password/">Solicitar outro link</a>
           </div>
         </form>
+
+        <div class="actions is-hidden" id="expired-actions">
+          <a class="btn btn-primary" href="../forgot-password/">Solicitar novo link</a>
+          <a class="btn btn-secondary" href="../login.html">Voltar para o login</a>
+        </div>
 
         <div class="actions is-hidden" id="success-actions">
           <a class="btn btn-primary" href="../login.html">Ir para o login</a>
@@ -71,6 +76,7 @@
     const submitButton = document.getElementById("submit-button");
     const newPasswordInput = document.getElementById("new-password");
     const confirmPasswordInput = document.getElementById("confirm-password");
+    const expiredActions = document.getElementById("expired-actions");
     const successActions = document.getElementById("success-actions");
     let recoveryToken = "";
 
@@ -88,11 +94,19 @@
 
     function showForm() {
       form.classList.remove("is-hidden");
+      expiredActions.classList.add("is-hidden");
+      successActions.classList.add("is-hidden");
+    }
+
+    function showExpiredState() {
+      form.classList.add("is-hidden");
+      expiredActions.classList.remove("is-hidden");
       successActions.classList.add("is-hidden");
     }
 
     function showSuccessState() {
       form.classList.add("is-hidden");
+      expiredActions.classList.add("is-hidden");
       successActions.classList.remove("is-hidden");
     }
 
@@ -100,7 +114,8 @@
       const recoveryState = await waitForRecoverySession();
       if (!recoveryState.ok) {
         setStatus(recoveryState.message, "error");
-        toast.error("Link de recuperacao invalido ou expirado.");
+        showExpiredState();
+        toast.error("Link de recuperação inválido ou expirado.");
         return;
       }
 

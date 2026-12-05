@@ -1,0 +1,5 @@
+{
+  "summary": "Revisei a constituição, documento técnico APPE e PRDs/ADRs/specs das features auth-hardening-recovery, admin-user-anonymization, google-calendar-date-fix e sec-fundacao-hardening-rbac. A implementação altera auth compartilhado e ações/admin, mas preserva sessões próprias APPE, RBAC server-side, allowlist, auditoria e contratos anteriores; anonimização e recovery continuam de uso único e escopo limitado. A mudança no calendário mantém a inscrição e substitui parsing de texto por intervalo ISO estruturado. Os impactos em auth/admin e os contratos compartilhados foram aprovados pelo usuário no pedido para concluir as ondas 2–5. Nenhum PRD/ADR antigo foi editado.",
+  "reviewer": "Codex",
+  "conflicts": []
+}

@@ -1,0 +1,6 @@
+{
+  "conflictId": "impacto:sec-fundacao-hardening-rbac",
+  "choice": "prosseguir",
+  "answer": "Aprovo tudo",
+  "source": "Resposta do usuário à pergunta sobre decisões pendentes DEC-001, DEC-002, DEC-005, DEC-006 e DEC-016, 2026-12-04. O usuário também autorizou as ondas 2–5 preservando os contratos da onda 0/1."
+}

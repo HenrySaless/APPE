@@ -1,0 +1,351 @@
+{
+  "version": 1,
+  "large": true,
+  "documentationContract": "onp-docs-v1",
+  "domains": [
+    "admin",
+    "auth",
+    "course",
+    "enrollment",
+    "export"
+  ],
+  "clientRequest": "Use as skills (que você achar mais eficientes e uteis para essas tarefas) para concluir esses problemas do diagnóstico. Sabendo que se alguma tarefa já foi feita, coloque nos teste ( com skill ou com oque já tem de testes no projeto) e passe para a proxima. Revisando se está de acordo com a spec do arquivo [.spec](.spec/) [.agents](.agents/) [APPE-DOCUMENTO-TECNICO-DO-PROJETO (1).md](<.md/APPE-DOCUMENTO-TECNICO-DO-PROJETO (1).md>).",
+  "review": {
+    "summary": "Revisei a constituição, documento técnico APPE e PRDs/ADRs/specs das features auth-hardening-recovery, admin-user-anonymization, google-calendar-date-fix e sec-fundacao-hardening-rbac. A implementação altera auth compartilhado e ações/admin, mas preserva sessões próprias APPE, RBAC server-side, allowlist, auditoria e contratos anteriores; anonimização e recovery continuam de uso único e escopo limitado. A mudança no calendário mantém a inscrição e substitui parsing de texto por intervalo ISO estruturado. Os impactos em auth/admin e os contratos compartilhados foram aprovados pelo usuário no pedido para concluir as ondas 2–5. Nenhum PRD/ADR antigo foi editado.",
+    "reviewer": "Codex",
+    "conflicts": [
+      {
+        "id": "impacto:admin-user-anonymization",
+        "automatic": true,
+        "feature": "admin-user-anonymization",
+        "summary": "A mudança interfere no domínio da feature admin-user-anonymization.",
+        "files": [
+          "admin.html",
+          "supabase/functions/portal-auth/index.ts"
+        ],
+        "domains": [
+          "admin"
+        ],
+        "rule": ".spec/features/admin-user-anonymization/prd.md"
+      },
+      {
+        "id": "impacto:auth-hardening-recovery",
+        "automatic": true,
+        "feature": "auth-hardening-recovery",
+        "summary": "A mudança interfere no domínio da feature auth-hardening-recovery.",
+        "files": [
+          "login.html",
+          "supabase/functions/portal-auth/index.ts",
+          "supabase/migrations/20261204195850_portal_auth_atomic_tokens.sql"
+        ],
+        "domains": [
+          "auth"
+        ],
+        "rule": ".spec/features/auth-hardening-recovery/prd.md"
+      },
+      {
+        "id": "impacto:google-calendar-date-fix",
+        "automatic": true,
+        "feature": "google-calendar-date-fix",
+        "summary": "A mudança interfere no domínio da feature google-calendar-date-fix.",
+        "files": [],
+        "domains": [
+          "enrollment"
+        ],
+        "rule": ".spec/features/google-calendar-date-fix/prd.md"
+      },
+      {
+        "id": "impacto:sec-fundacao-hardening-rbac",
+        "automatic": true,
+        "feature": "sec-fundacao-hardening-rbac",
+        "summary": "A mudança interfere no domínio da feature sec-fundacao-hardening-rbac.",
+        "files": [
+          "admin.html",
+          "supabase/functions/portal-auth/index.ts",
+          "supabase/functions/portal-enroll/index.ts"
+        ],
+        "domains": [],
+        "rule": ".spec/features/sec-fundacao-hardening-rbac/prd.md"
+      }
+    ],
+    "fingerprint": "875974d009fa1c196f6fa823e973ee49400388ec9d8effd9cc56e9f0adf4659f",
+    "ownFingerprint": "3b3453566fc79512666b3bf73b161fc238a5a3849d380675d61461f3a66b8cff",
+    "reviewedAt": "2026-12-05T03:04:16.372Z",
+    "documents": [
+      ".spec/features/admin-user-anonymization/prd.md",
+      ".spec/features/admin-user-anonymization/adr.md",
+      ".spec/features/admin-user-anonymization/design.md",
+      ".spec/features/admin-user-anonymization/spec.md",
+      ".spec/features/admin-user-anonymization/tasks.md",
+      ".spec/features/admin-user-anonymization/research.md",
+      ".spec/features/auth-hardening-recovery/prd.md",
+      ".spec/features/auth-hardening-recovery/adr.md",
+      ".spec/features/auth-hardening-recovery/design.md",
+      ".spec/features/auth-hardening-recovery/spec.md",
+      ".spec/features/auth-hardening-recovery/tasks.md",
+      ".spec/features/auth-hardening-recovery/research.md",
+      ".spec/features/diagnostic-wave-2-5/prd.md",
+      ".spec/features/diagnostic-wave-2-5/adr.md",
+      ".spec/features/diagnostic-wave-2-5/design.md",
+      ".spec/features/diagnostic-wave-2-5/spec.md",
+      ".spec/features/diagnostic-wave-2-5/tasks.md",
+      ".spec/features/diagnostic-wave-2-5/research.md",
+      ".spec/features/google-calendar-date-fix/prd.md",
+      ".spec/features/google-calendar-date-fix/adr.md",
+      ".spec/features/google-calendar-date-fix/design.md",
+      ".spec/features/google-calendar-date-fix/spec.md",
+      ".spec/features/google-calendar-date-fix/tasks.md",
+      ".spec/features/google-calendar-date-fix/research.md",
+      ".spec/features/sec-fundacao-hardening-rbac/prd.md",
+      ".spec/features/sec-fundacao-hardening-rbac/adr.md",
+      ".spec/features/sec-fundacao-hardening-rbac/design.md",
+      ".spec/features/sec-fundacao-hardening-rbac/spec.md",
+      ".spec/features/sec-fundacao-hardening-rbac/tasks.md",
+      ".spec/features/sec-fundacao-hardening-rbac/research.md",
+      ".spec/constituicao.md",
+      "onpspec.config.json"
+    ]
+  },
+  "decisions": [
+    {
+      "conflictId": "impacto:admin-user-anonymization",
+      "choice": "prosseguir",
+      "answer": "Use as skills (que você achar mais eficientes e uteis para essas tarefas) para concluir esses problemas do diagnóstico.",
+      "source": "Pedido explícito do usuário neste chat para concluir o diagnóstico; decisões DEC-004/014 também confirmadas anteriormente, 2026-12-04.",
+      "fingerprint": "24521d11f4faa95b4614f1c8424c058ab6e826beff2f946440372c82e0e748d8",
+      "ownFingerprint": "4cf61a39d52701c6b0e0bee865fa799fa4462c9e9f8cf9fe3cbb1d6830c43bd6",
+      "conflictFingerprint": "3f5f5e1b653a3b80203529459b7bdc9504d3ecbe12997a3d6d40d354996d989e",
+      "answeredAt": "2026-12-05T02:56:40.657Z"
+    },
+    {
+      "conflictId": "impacto:auth-hardening-recovery",
+      "choice": "prosseguir",
+      "answer": "Aprovo tudo",
+      "source": "Resposta do usuário ao questionário de decisões pendentes incluindo DEC-005, DEC-006 e DEC-016 e autorização das ondas 2–5, 2026-12-04.",
+      "fingerprint": "24521d11f4faa95b4614f1c8424c058ab6e826beff2f946440372c82e0e748d8",
+      "ownFingerprint": "4cf61a39d52701c6b0e0bee865fa799fa4462c9e9f8cf9fe3cbb1d6830c43bd6",
+      "conflictFingerprint": "0cbef2cdb19d827d45822682f036903f9d19c745790e716717cac9951d07c16e",
+      "answeredAt": "2026-12-05T02:56:40.864Z"
+    },
+    {
+      "conflictId": "impacto:google-calendar-date-fix",
+      "choice": "prosseguir",
+      "answer": "Use as skills (que você achar mais eficientes e uteis para essas tarefas) para concluir esses problemas do diagnóstico.",
+      "source": "Pedido explícito do usuário para concluir os problemas registrados no diagnóstico e revisar conforme spec, 2026-12-04.",
+      "fingerprint": "24521d11f4faa95b4614f1c8424c058ab6e826beff2f946440372c82e0e748d8",
+      "ownFingerprint": "4cf61a39d52701c6b0e0bee865fa799fa4462c9e9f8cf9fe3cbb1d6830c43bd6",
+      "conflictFingerprint": "d0c59f38e10f790bb8edb6617613c4a73e33ee69cd8428ae852630b0b68a2dc1",
+      "answeredAt": "2026-12-05T02:56:41.080Z"
+    },
+    {
+      "conflictId": "impacto:sec-fundacao-hardening-rbac",
+      "choice": "prosseguir",
+      "answer": "Sim, prosseguir evoluindo os arquivos compartilhados entre as Ondas 2 a 5 preservando os invariantes da Onda 0/1",
+      "source": "Resposta explícita do usuário no pedido inicial, 2026-12-04.",
+      "fingerprint": "24521d11f4faa95b4614f1c8424c058ab6e826beff2f946440372c82e0e748d8",
+      "ownFingerprint": "4cf61a39d52701c6b0e0bee865fa799fa4462c9e9f8cf9fe3cbb1d6830c43bd6",
+      "conflictFingerprint": "3632fc3c8ed94edd14067b1683240e63fd999c6da1850ca77eaff2032d6eac6d",
+      "answeredAt": "2026-12-05T02:56:41.289Z"
+    },
+    {
+      "conflictId": "impacto:admin-user-anonymization",
+      "choice": "prosseguir",
+      "answer": "Use as skills (que você achar mais eficientes e uteis para essas tarefas) para concluir esses problemas do diagnóstico.",
+      "source": "Pedido explícito do usuário neste chat para concluir o diagnóstico; decisões DEC-004/014 também confirmadas anteriormente, 2026-12-04.",
+      "fingerprint": "ec49b08832c320eb1b05e13683525b88d23007db9be500647334c0c9f4218056",
+      "ownFingerprint": "17296e86603cc7128a1f0c896141029bea436e5eea816a5185f5b4a7132d25f3",
+      "conflictFingerprint": "3f5f5e1b653a3b80203529459b7bdc9504d3ecbe12997a3d6d40d354996d989e",
+      "answeredAt": "2026-12-05T02:57:27.676Z"
+    },
+    {
+      "conflictId": "impacto:auth-hardening-recovery",
+      "choice": "prosseguir",
+      "answer": "Aprovo tudo",
+      "source": "Resposta do usuário ao questionário de decisões pendentes incluindo DEC-005, DEC-006 e DEC-016 e autorização das ondas 2–5, 2026-12-04.",
+      "fingerprint": "ec49b08832c320eb1b05e13683525b88d23007db9be500647334c0c9f4218056",
+      "ownFingerprint": "17296e86603cc7128a1f0c896141029bea436e5eea816a5185f5b4a7132d25f3",
+      "conflictFingerprint": "0cbef2cdb19d827d45822682f036903f9d19c745790e716717cac9951d07c16e",
+      "answeredAt": "2026-12-05T02:57:27.879Z"
+    },
+    {
+      "conflictId": "impacto:google-calendar-date-fix",
+      "choice": "prosseguir",
+      "answer": "Use as skills (que você achar mais eficientes e uteis para essas tarefas) para concluir esses problemas do diagnóstico.",
+      "source": "Pedido explícito do usuário para concluir os problemas registrados no diagnóstico e revisar conforme spec, 2026-12-04.",
+      "fingerprint": "ec49b08832c320eb1b05e13683525b88d23007db9be500647334c0c9f4218056",
+      "ownFingerprint": "17296e86603cc7128a1f0c896141029bea436e5eea816a5185f5b4a7132d25f3",
+      "conflictFingerprint": "d0c59f38e10f790bb8edb6617613c4a73e33ee69cd8428ae852630b0b68a2dc1",
+      "answeredAt": "2026-12-05T02:57:28.086Z"
+    },
+    {
+      "conflictId": "impacto:sec-fundacao-hardening-rbac",
+      "choice": "prosseguir",
+      "answer": "Sim, prosseguir evoluindo os arquivos compartilhados entre as Ondas 2 a 5 preservando os invariantes da Onda 0/1",
+      "source": "Resposta explícita do usuário no pedido inicial, 2026-12-04.",
+      "fingerprint": "ec49b08832c320eb1b05e13683525b88d23007db9be500647334c0c9f4218056",
+      "ownFingerprint": "17296e86603cc7128a1f0c896141029bea436e5eea816a5185f5b4a7132d25f3",
+      "conflictFingerprint": "3632fc3c8ed94edd14067b1683240e63fd999c6da1850ca77eaff2032d6eac6d",
+      "answeredAt": "2026-12-05T02:57:28.292Z"
+    },
+    {
+      "conflictId": "impacto:admin-user-anonymization",
+      "choice": "prosseguir",
+      "answer": "Use as skills (que você achar mais eficientes e uteis para essas tarefas) para concluir esses problemas do diagnóstico.",
+      "source": "Pedido explícito do usuário neste chat para concluir o diagnóstico; decisões DEC-004/014 também confirmadas anteriormente, 2026-12-04.",
+      "fingerprint": "875974d009fa1c196f6fa823e973ee49400388ec9d8effd9cc56e9f0adf4659f",
+      "ownFingerprint": "3b3453566fc79512666b3bf73b161fc238a5a3849d380675d61461f3a66b8cff",
+      "conflictFingerprint": "8be8b4e7863310202b1fc21dae94918eaa046f093539920e67abe885976881c9",
+      "answeredAt": "2026-12-05T02:58:51.588Z"
+    },
+    {
+      "conflictId": "impacto:auth-hardening-recovery",
+      "choice": "prosseguir",
+      "answer": "Aprovo tudo",
+      "source": "Resposta do usuário ao questionário de decisões pendentes incluindo DEC-005, DEC-006 e DEC-016 e autorização das ondas 2–5, 2026-12-04.",
+      "fingerprint": "875974d009fa1c196f6fa823e973ee49400388ec9d8effd9cc56e9f0adf4659f",
+      "ownFingerprint": "3b3453566fc79512666b3bf73b161fc238a5a3849d380675d61461f3a66b8cff",
+      "conflictFingerprint": "e8eabc85878f3c3e083041eee7cffc3121fb429994ae24a8e7d19be5f3289af8",
+      "answeredAt": "2026-12-05T02:58:51.799Z"
+    },
+    {
+      "conflictId": "impacto:google-calendar-date-fix",
+      "choice": "prosseguir",
+      "answer": "Use as skills (que você achar mais eficientes e uteis para essas tarefas) para concluir esses problemas do diagnóstico.",
+      "source": "Pedido explícito do usuário para concluir os problemas registrados no diagnóstico e revisar conforme spec, 2026-12-04.",
+      "fingerprint": "875974d009fa1c196f6fa823e973ee49400388ec9d8effd9cc56e9f0adf4659f",
+      "ownFingerprint": "3b3453566fc79512666b3bf73b161fc238a5a3849d380675d61461f3a66b8cff",
+      "conflictFingerprint": "d0c59f38e10f790bb8edb6617613c4a73e33ee69cd8428ae852630b0b68a2dc1",
+      "answeredAt": "2026-12-05T02:58:52.024Z"
+    },
+    {
+      "conflictId": "impacto:sec-fundacao-hardening-rbac",
+      "choice": "prosseguir",
+      "answer": "Sim, prosseguir evoluindo os arquivos compartilhados entre as Ondas 2 a 5 preservando os invariantes da Onda 0/1",
+      "source": "Resposta explícita do usuário no pedido inicial, 2026-12-04.",
+      "fingerprint": "875974d009fa1c196f6fa823e973ee49400388ec9d8effd9cc56e9f0adf4659f",
+      "ownFingerprint": "3b3453566fc79512666b3bf73b161fc238a5a3849d380675d61461f3a66b8cff",
+      "conflictFingerprint": "a260960c15ea30c9e161571ec85af41c2e0288d24b35b13e990b241e423d125f",
+      "answeredAt": "2026-12-05T02:58:52.240Z"
+    },
+    {
+      "conflictId": "impacto:admin-user-anonymization",
+      "choice": "prosseguir",
+      "answer": "Use as skills (que você achar mais eficientes e uteis para essas tarefas) para concluir esses problemas do diagnóstico.",
+      "source": "Pedido explícito do usuário neste chat para concluir o diagnóstico; decisões DEC-004/014 também confirmadas anteriormente, 2026-12-04.",
+      "fingerprint": "875974d009fa1c196f6fa823e973ee49400388ec9d8effd9cc56e9f0adf4659f",
+      "ownFingerprint": "3b3453566fc79512666b3bf73b161fc238a5a3849d380675d61461f3a66b8cff",
+      "conflictFingerprint": "8be8b4e7863310202b1fc21dae94918eaa046f093539920e67abe885976881c9",
+      "answeredAt": "2026-12-05T03:02:43.536Z"
+    },
+    {
+      "conflictId": "impacto:auth-hardening-recovery",
+      "choice": "prosseguir",
+      "answer": "Aprovo tudo",
+      "source": "Resposta do usuário ao questionário de decisões pendentes incluindo DEC-005, DEC-006 e DEC-016 e autorização das ondas 2–5, 2026-12-04.",
+      "fingerprint": "875974d009fa1c196f6fa823e973ee49400388ec9d8effd9cc56e9f0adf4659f",
+      "ownFingerprint": "3b3453566fc79512666b3bf73b161fc238a5a3849d380675d61461f3a66b8cff",
+      "conflictFingerprint": "e8eabc85878f3c3e083041eee7cffc3121fb429994ae24a8e7d19be5f3289af8",
+      "answeredAt": "2026-12-05T03:02:43.747Z"
+    },
+    {
+      "conflictId": "impacto:google-calendar-date-fix",
+      "choice": "prosseguir",
+      "answer": "Use as skills (que você achar mais eficientes e uteis para essas tarefas) para concluir esses problemas do diagnóstico.",
+      "source": "Pedido explícito do usuário para concluir os problemas registrados no diagnóstico e revisar conforme spec, 2026-12-04.",
+      "fingerprint": "875974d009fa1c196f6fa823e973ee49400388ec9d8effd9cc56e9f0adf4659f",
+      "ownFingerprint": "3b3453566fc79512666b3bf73b161fc238a5a3849d380675d61461f3a66b8cff",
+      "conflictFingerprint": "d0c59f38e10f790bb8edb6617613c4a73e33ee69cd8428ae852630b0b68a2dc1",
+      "answeredAt": "2026-12-05T03:02:44.001Z"
+    },
+    {
+      "conflictId": "impacto:sec-fundacao-hardening-rbac",
+      "choice": "prosseguir",
+      "answer": "Sim, prosseguir evoluindo os arquivos compartilhados entre as Ondas 2 a 5 preservando os invariantes da Onda 0/1",
+      "source": "Resposta explícita do usuário no pedido inicial, 2026-12-04.",
+      "fingerprint": "875974d009fa1c196f6fa823e973ee49400388ec9d8effd9cc56e9f0adf4659f",
+      "ownFingerprint": "3b3453566fc79512666b3bf73b161fc238a5a3849d380675d61461f3a66b8cff",
+      "conflictFingerprint": "a260960c15ea30c9e161571ec85af41c2e0288d24b35b13e990b241e423d125f",
+      "answeredAt": "2026-12-05T03:02:44.219Z"
+    },
+    {
+      "conflictId": "impacto:admin-user-anonymization",
+      "choice": "prosseguir",
+      "answer": "Use as skills (que você achar mais eficientes e uteis para essas tarefas) para concluir esses problemas do diagnóstico.",
+      "source": "Pedido explícito do usuário neste chat para concluir o diagnóstico; decisões DEC-004/014 também confirmadas anteriormente, 2026-12-04.",
+      "fingerprint": "875974d009fa1c196f6fa823e973ee49400388ec9d8effd9cc56e9f0adf4659f",
+      "ownFingerprint": "3b3453566fc79512666b3bf73b161fc238a5a3849d380675d61461f3a66b8cff",
+      "conflictFingerprint": "8be8b4e7863310202b1fc21dae94918eaa046f093539920e67abe885976881c9",
+      "answeredAt": "2026-12-05T03:03:22.659Z"
+    },
+    {
+      "conflictId": "impacto:auth-hardening-recovery",
+      "choice": "prosseguir",
+      "answer": "Aprovo tudo",
+      "source": "Resposta do usuário ao questionário de decisões pendentes incluindo DEC-005, DEC-006 e DEC-016 e autorização das ondas 2–5, 2026-12-04.",
+      "fingerprint": "875974d009fa1c196f6fa823e973ee49400388ec9d8effd9cc56e9f0adf4659f",
+      "ownFingerprint": "3b3453566fc79512666b3bf73b161fc238a5a3849d380675d61461f3a66b8cff",
+      "conflictFingerprint": "e8eabc85878f3c3e083041eee7cffc3121fb429994ae24a8e7d19be5f3289af8",
+      "answeredAt": "2026-12-05T03:03:23.048Z"
+    },
+    {
+      "conflictId": "impacto:google-calendar-date-fix",
+      "choice": "prosseguir",
+      "answer": "Use as skills (que você achar mais eficientes e uteis para essas tarefas) para concluir esses problemas do diagnóstico.",
+      "source": "Pedido explícito do usuário para concluir os problemas registrados no diagnóstico e revisar conforme spec, 2026-12-04.",
+      "fingerprint": "875974d009fa1c196f6fa823e973ee49400388ec9d8effd9cc56e9f0adf4659f",
+      "ownFingerprint": "3b3453566fc79512666b3bf73b161fc238a5a3849d380675d61461f3a66b8cff",
+      "conflictFingerprint": "d0c59f38e10f790bb8edb6617613c4a73e33ee69cd8428ae852630b0b68a2dc1",
+      "answeredAt": "2026-12-05T03:03:23.468Z"
+    },
+    {
+      "conflictId": "impacto:sec-fundacao-hardening-rbac",
+      "choice": "prosseguir",
+      "answer": "Sim, prosseguir evoluindo os arquivos compartilhados entre as Ondas 2 a 5 preservando os invariantes da Onda 0/1",
+      "source": "Resposta explícita do usuário no pedido inicial, 2026-12-04.",
+      "fingerprint": "875974d009fa1c196f6fa823e973ee49400388ec9d8effd9cc56e9f0adf4659f",
+      "ownFingerprint": "3b3453566fc79512666b3bf73b161fc238a5a3849d380675d61461f3a66b8cff",
+      "conflictFingerprint": "a260960c15ea30c9e161571ec85af41c2e0288d24b35b13e990b241e423d125f",
+      "answeredAt": "2026-12-05T03:03:23.808Z"
+    },
+    {
+      "conflictId": "impacto:admin-user-anonymization",
+      "choice": "prosseguir",
+      "answer": "Use as skills (que você achar mais eficientes e uteis para essas tarefas) para concluir esses problemas do diagnóstico.",
+      "source": "Pedido explícito do usuário neste chat para concluir o diagnóstico; decisões DEC-004/014 também confirmadas anteriormente, 2026-12-04.",
+      "fingerprint": "875974d009fa1c196f6fa823e973ee49400388ec9d8effd9cc56e9f0adf4659f",
+      "ownFingerprint": "3b3453566fc79512666b3bf73b161fc238a5a3849d380675d61461f3a66b8cff",
+      "conflictFingerprint": "8be8b4e7863310202b1fc21dae94918eaa046f093539920e67abe885976881c9",
+      "answeredAt": "2026-12-05T03:04:16.600Z"
+    },
+    {
+      "conflictId": "impacto:auth-hardening-recovery",
+      "choice": "prosseguir",
+      "answer": "Aprovo tudo",
+      "source": "Resposta do usuário ao questionário de decisões pendentes incluindo DEC-005, DEC-006 e DEC-016 e autorização das ondas 2–5, 2026-12-04.",
+      "fingerprint": "875974d009fa1c196f6fa823e973ee49400388ec9d8effd9cc56e9f0adf4659f",
+      "ownFingerprint": "3b3453566fc79512666b3bf73b161fc238a5a3849d380675d61461f3a66b8cff",
+      "conflictFingerprint": "e8eabc85878f3c3e083041eee7cffc3121fb429994ae24a8e7d19be5f3289af8",
+      "answeredAt": "2026-12-05T03:04:16.813Z"
+    },
+    {
+      "conflictId": "impacto:google-calendar-date-fix",
+      "choice": "prosseguir",
+      "answer": "Use as skills (que você achar mais eficientes e uteis para essas tarefas) para concluir esses problemas do diagnóstico.",
+      "source": "Pedido explícito do usuário para concluir os problemas registrados no diagnóstico e revisar conforme spec, 2026-12-04.",
+      "fingerprint": "875974d009fa1c196f6fa823e973ee49400388ec9d8effd9cc56e9f0adf4659f",
+      "ownFingerprint": "3b3453566fc79512666b3bf73b161fc238a5a3849d380675d61461f3a66b8cff",
+      "conflictFingerprint": "d0c59f38e10f790bb8edb6617613c4a73e33ee69cd8428ae852630b0b68a2dc1",
+      "answeredAt": "2026-12-05T03:04:17.039Z"
+    },
+    {
+      "conflictId": "impacto:sec-fundacao-hardening-rbac",
+      "choice": "prosseguir",
+      "answer": "Sim, prosseguir evoluindo os arquivos compartilhados entre as Ondas 2 a 5 preservando os invariantes da Onda 0/1",
+      "source": "Resposta explícita do usuário no pedido inicial, 2026-12-04.",
+      "fingerprint": "875974d009fa1c196f6fa823e973ee49400388ec9d8effd9cc56e9f0adf4659f",
+      "ownFingerprint": "3b3453566fc79512666b3bf73b161fc238a5a3849d380675d61461f3a66b8cff",
+      "conflictFingerprint": "a260960c15ea30c9e161571ec85af41c2e0288d24b35b13e990b241e423d125f",
+      "answeredAt": "2026-12-05T03:04:17.233Z"
+    }
+  ]
+}

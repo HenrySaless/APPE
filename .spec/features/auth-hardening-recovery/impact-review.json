@@ -1,0 +1,11 @@
+{
+  "summary": "Revisei PRD, ADR, TDD e spec da fundação de segurança e os contratos de recuperação. O PRD anterior deixava a política mínima de senha fora do escopo; DEC-016 foi aprovado e o usuário autorizou evoluir ondas 2–5 preservando contratos. Login legado continua aceitando hashes existentes; RPC é restrita a service_role e as respostas HTTP de recuperação são uniformes.",
+  "reviewer": "Codex",
+  "conflicts": [
+    {
+      "id": "policy-password-dec016",
+      "summary": "DEC-016 substitui a exclusão temporária da política de senha no PRD de segurança base.",
+      "rule": ".spec/features/sec-fundacao-hardening-rbac/prd.md#Escopo e exclusões"
+    }
+  ]
+}

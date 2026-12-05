@@ -1,0 +1,113 @@
+{
+  "version": 1,
+  "large": true,
+  "documentationContract": "onp-docs-v1",
+  "domains": [
+    "account",
+    "admin",
+    "privacy"
+  ],
+  "clientRequest": "Administradores precisam buscar contas de forma paginada e anonimizar conta com e-mail inacessível após validação institucional externa, liberando e-mail e matrícula e preservando contagens históricas; revogar acesso e expurgar tokens/sessões em 30 dias.",
+  "review": {
+    "summary": "Revisei os contratos de RBAC, auditoria, sessão, autenticação e relações de inscrição. A mudança acrescenta duas ações server-side admin no portal-auth e interface admin; preserva autorização por papel, não apaga inscrições, não copia PII para audit e mantém contratos de login/inscrição. DEC-004/014 e governança de ondas 2–5 foram aprovadas pelo usuário.",
+    "reviewer": "Codex",
+    "conflicts": [
+      {
+        "id": "impacto:auth-hardening-recovery",
+        "automatic": true,
+        "feature": "auth-hardening-recovery",
+        "summary": "A mudança interfere no domínio da feature auth-hardening-recovery.",
+        "files": [
+          "supabase/functions/portal-auth/index.ts"
+        ],
+        "domains": [],
+        "rule": ".spec/features/auth-hardening-recovery/prd.md"
+      },
+      {
+        "id": "impacto:sec-fundacao-hardening-rbac",
+        "automatic": true,
+        "feature": "sec-fundacao-hardening-rbac",
+        "summary": "A mudança interfere no domínio da feature sec-fundacao-hardening-rbac.",
+        "files": [
+          "admin.html",
+          "supabase/functions/portal-auth/index.ts"
+        ],
+        "domains": [],
+        "rule": ".spec/features/sec-fundacao-hardening-rbac/prd.md"
+      }
+    ],
+    "fingerprint": "cc29efb0ea14df329014172a0369bf606eaffd4338f26821b1e9e1e418f8d253",
+    "ownFingerprint": "72489b722aeb456e7f5f51b5e8e1f788e5e224a3135b664ce159fb1c83345b30",
+    "reviewedAt": "2026-12-04T20:14:17.308Z",
+    "documents": [
+      ".spec/features/admin-user-anonymization/prd.md",
+      ".spec/features/admin-user-anonymization/adr.md",
+      ".spec/features/admin-user-anonymization/design.md",
+      ".spec/features/admin-user-anonymization/spec.md",
+      ".spec/features/admin-user-anonymization/tasks.md",
+      ".spec/features/admin-user-anonymization/research.md",
+      ".spec/features/auth-hardening-recovery/prd.md",
+      ".spec/features/auth-hardening-recovery/adr.md",
+      ".spec/features/auth-hardening-recovery/design.md",
+      ".spec/features/auth-hardening-recovery/spec.md",
+      ".spec/features/auth-hardening-recovery/tasks.md",
+      ".spec/features/auth-hardening-recovery/research.md",
+      ".spec/features/google-calendar-date-fix/prd.md",
+      ".spec/features/google-calendar-date-fix/adr.md",
+      ".spec/features/google-calendar-date-fix/design.md",
+      ".spec/features/google-calendar-date-fix/spec.md",
+      ".spec/features/google-calendar-date-fix/tasks.md",
+      ".spec/features/google-calendar-date-fix/research.md",
+      ".spec/features/sec-fundacao-hardening-rbac/prd.md",
+      ".spec/features/sec-fundacao-hardening-rbac/adr.md",
+      ".spec/features/sec-fundacao-hardening-rbac/design.md",
+      ".spec/features/sec-fundacao-hardening-rbac/spec.md",
+      ".spec/features/sec-fundacao-hardening-rbac/tasks.md",
+      ".spec/features/sec-fundacao-hardening-rbac/research.md",
+      ".spec/constituicao.md",
+      "onpspec.config.json"
+    ]
+  },
+  "decisions": [
+    {
+      "conflictId": "impacto:auth-hardening-recovery",
+      "choice": "prosseguir",
+      "answer": "Anonimizar conta após validação institucional externa (libera e-mail/matrícula e preserva contagens históricas; expurgo de tokens/sessões em 30 dias).",
+      "source": "Resposta do usuário no pedido inicial, em DEC-004/014, e autorização de evolução das ondas 2–5, 2026-12-04.",
+      "fingerprint": "05510ad8a88320883ea21b142360350d3d9cf00ff4d9d40d9dc96f2d9bb888e3",
+      "ownFingerprint": "8aa9e2f64196758282fd1433dc9559674239f9397cb3b4b266a2cd0ca93532df",
+      "conflictFingerprint": "83bb2fab3b47ac9f98ad2bc283acef282195035c8cde6ed782f02d35512fa0eb",
+      "answeredAt": "2026-12-04T20:08:57.361Z"
+    },
+    {
+      "conflictId": "impacto:sec-fundacao-hardening-rbac",
+      "choice": "prosseguir",
+      "answer": "Sim, prosseguir evoluindo os arquivos compartilhados entre as Ondas 2 a 5 preservando os invariantes da Onda 0/1.",
+      "source": "Resposta do usuário no pedido inicial sobre governança onp-spec, 2026-12-04.",
+      "fingerprint": "05510ad8a88320883ea21b142360350d3d9cf00ff4d9d40d9dc96f2d9bb888e3",
+      "ownFingerprint": "8aa9e2f64196758282fd1433dc9559674239f9397cb3b4b266a2cd0ca93532df",
+      "conflictFingerprint": "fbb5fe58c6011e5baf8eb1e342daffb9ec46f5e2627d9cd3973bcb6208482827",
+      "answeredAt": "2026-12-04T20:08:57.877Z"
+    },
+    {
+      "conflictId": "impacto:auth-hardening-recovery",
+      "choice": "prosseguir",
+      "answer": "Anonimizar conta após validação institucional externa (libera e-mail/matrícula e preserva contagens históricas; expurgo de tokens/sessões em 30 dias).",
+      "source": "Resposta do usuário no pedido inicial, em DEC-004/014, e autorização de evolução das ondas 2–5, 2026-12-04.",
+      "fingerprint": "cc29efb0ea14df329014172a0369bf606eaffd4338f26821b1e9e1e418f8d253",
+      "ownFingerprint": "72489b722aeb456e7f5f51b5e8e1f788e5e224a3135b664ce159fb1c83345b30",
+      "conflictFingerprint": "83bb2fab3b47ac9f98ad2bc283acef282195035c8cde6ed782f02d35512fa0eb",
+      "answeredAt": "2026-12-04T20:14:17.488Z"
+    },
+    {
+      "conflictId": "impacto:sec-fundacao-hardening-rbac",
+      "choice": "prosseguir",
+      "answer": "Sim, prosseguir evoluindo os arquivos compartilhados entre as Ondas 2 a 5 preservando os invariantes da Onda 0/1.",
+      "source": "Resposta do usuário no pedido inicial sobre governança onp-spec, 2026-12-04.",
+      "fingerprint": "cc29efb0ea14df329014172a0369bf606eaffd4338f26821b1e9e1e418f8d253",
+      "ownFingerprint": "72489b722aeb456e7f5f51b5e8e1f788e5e224a3135b664ce159fb1c83345b30",
+      "conflictFingerprint": "fbb5fe58c6011e5baf8eb1e342daffb9ec46f5e2627d9cd3973bcb6208482827",
+      "answeredAt": "2026-12-04T20:14:17.646Z"
+    }
+  ]
+}

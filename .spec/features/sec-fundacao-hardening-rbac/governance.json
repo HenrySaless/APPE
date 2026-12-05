@@ -10,13 +10,37 @@
   ],
   "clientRequest": "Hardening de banco, RBAC persistido, auditoria, rate limit, CORS/CSP e eliminacao de DOM XSS no portal APPE",
   "review": {
-    "summary": "Revisao semantica inicial da feature sec-fundacao-hardening-rbac: primeira feature formal do APPE, sem features anteriores em .spec/features/. Contratos HTTP existentes de login, register, session, logout, list_courses, update_profile, portal-enroll e acoes admin_* sao preservados; substituicao de PORTAL_ADMIN_EMAILS por portal_user_roles inclui bootstrap seguro e foi aprovada pelo cliente em DEC-003, DEC-012 e DEC-017.",
-    "reviewer": "antigravity-session-53f25a36",
-    "conflicts": [],
-    "fingerprint": "ad2af66f6501f132a09c76403cc70a55e4732ec90d2f2ef0b430dafa85f8e565",
-    "ownFingerprint": "ad2af66f6501f132a09c76403cc70a55e4732ec90d2f2ef0b430dafa85f8e565",
-    "reviewedAt": "2026-12-04T16:38:54.081Z",
+    "summary": "Revisei os contratos da fundação após a evolução da Onda 2. Mudança em portal-auth e em onpspec.config.json adiciona hardening de recuperação e helper de política; mantém sessões próprias, RBAC, allowlist e contratos das ações existentes. DEC-016 e autorização para evoluir módulos compartilhados foram aprovadas pelo usuário.",
+    "reviewer": "Codex",
+    "conflicts": [
+      {
+        "id": "impacto:auth-hardening-recovery",
+        "automatic": true,
+        "feature": "auth-hardening-recovery",
+        "summary": "A mudança interfere no domínio da feature auth-hardening-recovery.",
+        "files": [
+          "supabase/functions/portal-auth/index.ts"
+        ],
+        "domains": [],
+        "rule": ".spec/features/auth-hardening-recovery/prd.md"
+      }
+    ],
+    "fingerprint": "a8e6aa0ab538ec3a607ee9da7294ffd05ecbaa14ca142e2170819d94b74c6c59",
+    "ownFingerprint": "7790630cacf3ffc419f9629212b81ab0ce0d7f5ae4898de8cb70a1735e6cbe99",
+    "reviewedAt": "2026-12-04T20:05:15.362Z",
     "documents": [
+      ".spec/features/auth-hardening-recovery/prd.md",
+      ".spec/features/auth-hardening-recovery/adr.md",
+      ".spec/features/auth-hardening-recovery/design.md",
+      ".spec/features/auth-hardening-recovery/spec.md",
+      ".spec/features/auth-hardening-recovery/tasks.md",
+      ".spec/features/auth-hardening-recovery/research.md",
+      ".spec/features/google-calendar-date-fix/prd.md",
+      ".spec/features/google-calendar-date-fix/adr.md",
+      ".spec/features/google-calendar-date-fix/design.md",
+      ".spec/features/google-calendar-date-fix/spec.md",
+      ".spec/features/google-calendar-date-fix/tasks.md",
+      ".spec/features/google-calendar-date-fix/research.md",
       ".spec/features/sec-fundacao-hardening-rbac/prd.md",
       ".spec/features/sec-fundacao-hardening-rbac/adr.md",
       ".spec/features/sec-fundacao-hardening-rbac/design.md",
@@ -27,5 +51,16 @@
       "onpspec.config.json"
     ]
   },
-  "decisions": []
+  "decisions": [
+    {
+      "conflictId": "impacto:auth-hardening-recovery",
+      "choice": "prosseguir",
+      "answer": "Aprovo tudo",
+      "source": "Resposta do usuário à pergunta de decisões pendentes e autorização explícita das ondas 2–5, 2026-12-04.",
+      "fingerprint": "a8e6aa0ab538ec3a607ee9da7294ffd05ecbaa14ca142e2170819d94b74c6c59",
+      "ownFingerprint": "7790630cacf3ffc419f9629212b81ab0ce0d7f5ae4898de8cb70a1735e6cbe99",
+      "conflictFingerprint": "83bb2fab3b47ac9f98ad2bc283acef282195035c8cde6ed782f02d35512fa0eb",
+      "answeredAt": "2026-12-04T20:05:18.838Z"
+    }
+  ]
 }

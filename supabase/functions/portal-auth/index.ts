@@ -1,5 +1,7 @@
+declare const EdgeRuntime: { waitUntil(promise: Promise<unknown>): void }
+
 import { adminClient, jsonResponse, sha256Hex } from "../_shared/db.ts"
-import { buildCorsHeaders, handleCors } from "../_shared/cors.ts"
+import { buildCorsHeaders, handleCors, isOriginAllowed, parseAllowedOrigins } from "../_shared/cors.ts"
 import { escapeHtml, sendTransactionalEmail } from "../_shared/email.ts"
 import {
   isAccountActive,
@@ -9,6 +11,8 @@ import {
   resolveSession,
 } from "../_shared/auth.ts"
 import { recordAuditLog } from "../_shared/audit.ts"
+import { wakeNotificationOutbox } from "../_shared/outbox.ts"
+import { newPasswordValidationMessage, validateNewPassword } from "../_shared/password-policy.ts"
 import {
   buildRateLimitResponse,
   checkRateLimit,
@@ -16,13 +20,10 @@ import {
 } from "../_shared/rate-limit.ts"
 
 const SESSION_DAYS = 7
-const PASSWORD_PATTERN = /^.{6,}$/
-const RECOVERY_PASSWORD_MIN_LENGTH = 6
 const PASSWORD_RESET_TOKEN_MINUTES = 45
 const MATRICULA_PATTERN = /^\d{9}\/\d{2}$/
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const PASSWORD_HASH_ITERATIONS = 120000
-const RECOVERY_GENERIC_ERROR_MESSAGE = "Nao foi possivel concluir a recuperacao agora. Tente novamente mais tarde."
 
 type PortalUser = {
   id: string
@@ -44,6 +45,14 @@ type PortalCourse = {
   id: string
   title: string
   description: string
+  summary?: string | null
+  objective_general?: string | null
+  program_content?: string | null
+  instructors?: string | null
+  workload_hours?: number | null
+  syllabus_pending?: boolean
+  slug?: string | null
+  sessions?: Array<{ id: string; starts_at: string; ends_at: string; location: string | null; sort_order: number }>
   instructor_name: string
   starts_at: string
   modality: "online" | "presencial" | "ambos"
@@ -132,8 +141,8 @@ function validateRegistrationInput(payload: {
     return "Use o formato 123456789/01 para a matricula."
   }
 
-  if (!PASSWORD_PATTERN.test(payload.password)) {
-    return "A senha deve ter no minimo 6 caracteres."
+  if (!validateNewPassword(payload.password)) {
+    return newPasswordValidationMessage()
   }
 
   if (payload.password !== payload.confirmPassword) {
@@ -235,34 +244,38 @@ async function fetchPortalUserByEmail(email: string) {
   const { data, error } = await adminClient
     .from("portal_users")
     .select("id, nome_completo, email, numero, matricula, metodo_login, account_status, created_at, updated_at, password_hash")
-    .ilike("email", email)
+    .eq("email", email)
     .maybeSingle()
 
   if (error) throw error
   return data as PortalUserRow | null
 }
 
-function getPasswordRecoveryRedirectUrl() {
+function getPortalSiteUrl(req?: Request) {
+  const siteUrl = normalizeText(Deno.env.get("SITE_URL"))
+  if (siteUrl) return siteUrl
+
+  const origin = req?.headers.get("Origin") ?? null
+  if (origin && isOriginAllowed(origin, parseAllowedOrigins())) {
+    return new URL(origin).origin
+  }
+
+  return "https://appe.app.br"
+}
+
+function getPasswordRecoveryRedirectUrl(req?: Request) {
   const explicitRedirect = normalizeText(Deno.env.get("PASSWORD_RECOVERY_REDIRECT_URL"))
   if (explicitRedirect) return explicitRedirect
 
-  const siteUrl = normalizeText(Deno.env.get("SITE_URL"))
-  if (siteUrl) {
-    return new URL("/update-password/", siteUrl).toString()
-  }
-
-  return ""
+  return new URL("/update-password/", getPortalSiteUrl(req)).toString()
 }
 
 function createRandomToken() {
   return `${crypto.randomUUID()}${crypto.randomUUID()}`.replaceAll("-", "")
 }
 
-async function createPasswordResetLink(user: PortalUserRow) {
-  const redirectUrl = getPasswordRecoveryRedirectUrl()
-  if (!redirectUrl) {
-    throw new Error("PASSWORD_RECOVERY_REDIRECT_URL ou SITE_URL nao configurado nos segredos da Edge Function.")
-  }
+async function createPasswordResetLink(user: PortalUserRow, req?: Request) {
+  const redirectUrl = getPasswordRecoveryRedirectUrl(req)
 
   const token = createRandomToken()
   const tokenHash = await sha256Hex(token)
@@ -272,6 +285,7 @@ async function createPasswordResetLink(user: PortalUserRow) {
     .from("portal_password_reset_tokens")
     .delete()
     .eq("user_id", user.id)
+    .eq("purpose", "password_reset")
     .is("used_at", null)
 
   if (cleanupError) throw cleanupError
@@ -279,6 +293,7 @@ async function createPasswordResetLink(user: PortalUserRow) {
   const { error } = await adminClient.from("portal_password_reset_tokens").insert({
     user_id: user.id,
     token_hash: tokenHash,
+    purpose: "password_reset",
     expires_at: expiresAt.toISOString(),
   })
 
@@ -289,8 +304,8 @@ async function createPasswordResetLink(user: PortalUserRow) {
   return actionUrl.toString()
 }
 
-async function sendPasswordRecoveryEmail(user: PortalUserRow) {
-  const actionLink = await createPasswordResetLink(user)
+async function sendPasswordRecoveryEmail(user: PortalUserRow, req?: Request) {
+  const actionLink = await createPasswordResetLink(user, req)
 
   const html = `
     <div style="font-family: Arial, sans-serif; color: #1a1a2e; line-height: 1.6;">
@@ -338,6 +353,7 @@ async function verifyPasswordResetToken(token: string) {
     .from("portal_password_reset_tokens")
     .select("id, user_id, expires_at, used_at")
     .eq("token_hash", tokenHash)
+    .eq("purpose", "password_reset")
     .maybeSingle()
 
   if (error) throw error
@@ -348,31 +364,16 @@ async function verifyPasswordResetToken(token: string) {
 }
 
 async function resetPasswordWithToken(token: string, password: string) {
-  const resetToken = await verifyPasswordResetToken(token)
-  if (!resetToken) {
+  const passwordHash = await hashPassword(password)
+  const { data, error } = await adminClient.rpc("portal_reset_password", {
+    p_token_hash: await sha256Hex(token),
+    p_password_hash: passwordHash,
+  })
+
+  if (error) throw error
+  if (!data) {
     return { ok: false, status: 401, message: "O link de recuperacao expirou ou nao e mais valido. Solicite um novo email." }
   }
-
-  const passwordHash = await hashPassword(password)
-  const now = new Date().toISOString()
-
-  const { error: updateError } = await adminClient
-    .from("portal_users")
-    .update({
-      password_hash: passwordHash,
-      metodo_login: "senha",
-      ultimo_login_em: now,
-    })
-    .eq("id", resetToken.user_id)
-
-  if (updateError) throw updateError
-
-  const { error: tokenError } = await adminClient
-    .from("portal_password_reset_tokens")
-    .update({ used_at: now })
-    .eq("id", resetToken.id)
-
-  if (tokenError) throw tokenError
 
   return { ok: true }
 }
@@ -463,6 +464,7 @@ async function loadEnrollments(userId: string) {
     .from("course_enrollments")
     .select("course_id, course_title, course_mode, course_date, created_at")
     .eq("user_id", userId)
+    .eq("status", "active")
     .order("created_at", { ascending: false })
 
   if (error) throw error
@@ -473,11 +475,14 @@ async function loadCourses() {
   const [coursesResult, enrollmentsResult] = await Promise.all([
     adminClient
       .from("portal_courses")
-      .select("id, title, description, instructor_name, starts_at, modality, location, status, capacity_limit, created_at, updated_at")
+      .select("id,title,description,summary,objective_general,program_content,instructors,workload_hours,syllabus_pending,slug,instructor_name,starts_at,modality,location,status,capacity_limit,publication_status,created_at,updated_at")
+      .eq("publication_status", "published")
+      .is("archived_at", null)
       .order("starts_at", { ascending: true }),
     adminClient
       .from("course_enrollments")
-      .select("course_id"),
+      .select("course_id")
+      .eq("status", "active"),
   ])
 
   if (coursesResult.error) throw coursesResult.error
@@ -505,12 +510,13 @@ async function loadAdminEnrollments() {
       course_mode,
       course_date,
       created_at,
-      portal_users!inner (
+      portal_users!course_enrollments_user_id_fkey!inner (
         nome_completo,
         numero,
         matricula
       )
     `)
+    .eq("status", "active")
     .order("course_title", { ascending: true })
     .order("created_at", { ascending: true })
 
@@ -556,37 +562,43 @@ async function loadAdminCourses() {
     loadAdminEnrollments(),
   ])
 
-  const groupedMap = new Map(groupedEnrollments.map((item) => [item.course_id, item.inscritos]))
+  const groupedMap = new Map<string, typeof groupedEnrollments[number]["inscritos"]>()
+  for (const group of groupedEnrollments) {
+    groupedMap.set(group.course_id, [...(groupedMap.get(group.course_id) ?? []), ...group.inscritos])
+  }
+  if (!courses.length) return []
+
+  const { data: sessionRows, error: sessionsError } = await adminClient.from("portal_course_sessions")
+    .select("id,course_id,starts_at,ends_at,location,sort_order")
+    .in("course_id", courses.map((course) => course.id))
+    .order("sort_order").order("starts_at")
+  if (sessionsError) throw sessionsError
+  const sessionsByCourse = new Map<string, NonNullable<PortalCourse["sessions"]>>()
+  for (const row of sessionRows || []) sessionsByCourse.set(row.course_id, [...(sessionsByCourse.get(row.course_id) || []), row])
 
   return courses.map((course) => ({
     ...course,
     inscritos: groupedMap.get(course.id) ?? [],
+    sessions: sessionsByCourse.get(course.id) ?? [],
   }))
 }
 
-async function removeEnrollmentAsAdmin(enrollmentId: string) {
-  const { error } = await adminClient
-    .from("course_enrollments")
-    .delete()
-    .eq("id", enrollmentId)
-
+async function removeEnrollmentAsAdmin(enrollmentId: string, actorUserId: string, reason: string, requestId: string) {
+  const { error } = await adminClient.rpc("portal_admin_remove_enrollment", {
+    p_enrollment_id: enrollmentId,
+    p_actor_user_id: actorUserId,
+    p_reason: reason,
+    p_request_id: requestId,
+  })
   if (error) throw error
 }
 
-async function removeCourseAsAdmin(courseId: string) {
-  const { error: deleteEnrollmentsError } = await adminClient
-    .from("course_enrollments")
-    .delete()
-    .eq("course_id", courseId)
-
-  if (deleteEnrollmentsError) throw deleteEnrollmentsError
-
-  const { error: deleteCourseError } = await adminClient
-    .from("portal_courses")
-    .delete()
-    .eq("id", courseId)
-
-  if (deleteCourseError) throw deleteCourseError
+async function removeCourseAsAdmin(courseId: string, actorUserId: string, requestId: string) {
+  const { data, error } = await adminClient.rpc("portal_admin_archive_course", {
+    p_course_id: courseId, p_actor_user_id: actorUserId, p_request_id: requestId,
+  })
+  if (error) throw error
+  if (!data) throw new Error("Curso não encontrado.")
 }
 
 async function createCourseAsAdmin(payload: {
@@ -752,6 +764,81 @@ Deno.serve(async (req) => {
       return jsonResponse({ courses }, { headers: responseCors })
     }
 
+    if (action === "request_magic_link") {
+      const email = normalizeEmail(body.email)
+      const ipLimited = await enforceRateLimit(extractClientIp(req), {
+        scope: "magic_link_ip", windowSeconds: 300, maxAttempts: 12, blockSeconds: 300,
+      }, responseCors)
+      if (ipLimited) return ipLimited
+      const limited = await enforceRateLimit(email || extractClientIp(req), {
+        scope: "magic_link", windowSeconds: 300, maxAttempts: 5, blockSeconds: 600,
+      }, responseCors)
+      if (limited) return limited
+      try {
+        if (EMAIL_PATTERN.test(email)) {
+          const user = await fetchPortalUserByEmail(email)
+          if (user && isAccountActive(user)) {
+            const token = crypto.randomUUID() + crypto.randomUUID().replaceAll("-", "")
+            await adminClient.from("portal_password_reset_tokens").delete().eq("user_id", user.id).eq("purpose", "login").is("used_at", null)
+            const { error } = await adminClient.from("portal_password_reset_tokens").insert({
+              user_id: user.id, token_hash: await sha256Hex(token), purpose: "login",
+              expires_at: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
+            })
+            if (error) throw error
+            const siteUrl = getPortalSiteUrl(req)
+            const loginUrl = new URL("login.html", siteUrl.endsWith("/") ? siteUrl : `${siteUrl}/`).toString()
+            const link = `${loginUrl}?magic_token=${encodeURIComponent(token)}`
+            EdgeRuntime.waitUntil(sendTransactionalEmail({
+              to: [{ email: user.email, name: user.nome_completo }],
+              subject: "Seu link de acesso APPE",
+              html: `<p>Olá, ${escapeHtml(user.nome_completo)}.</p><p><a href="${escapeHtml(link)}">Entrar no portal APPE</a>. O link expira em 10 minutos.</p>`,
+              text: `Acesse o portal APPE em até 10 minutos: ${link}`,
+              tags: ["magic-login"],
+            }).then((result) => {
+              if (!result.delivered) console.error("Falha ao enviar magic link", { requestId })
+            }).catch(() => console.error("Falha ao enviar magic link", { requestId })))
+          }
+        }
+      } catch { console.error("Falha ao preparar magic link", { requestId }) }
+      return jsonResponse({ success: true }, { headers: responseCors })
+    }
+
+    if (action === "consume_magic_link") {
+      const token = normalizeText(body.token)
+      if (!token) return jsonResponse({ error: "Link inválido ou expirado." }, { status: 401, headers: responseCors })
+      const { data: userId, error } = await adminClient.rpc("portal_consume_magic_link", { p_token_hash: await sha256Hex(token) })
+      if (error || !userId) return jsonResponse({ error: "Link inválido ou expirado." }, { status: 401, headers: responseCors })
+      const { data: user, error: userError } = await adminClient.from("portal_users")
+        .select("id,nome_completo,email,numero,matricula,metodo_login,account_status,created_at,updated_at")
+        .eq("id", userId).maybeSingle()
+      if (userError || !user || !isAccountActive(user)) return jsonResponse({ error: "Conta indisponível." }, { status: 401, headers: responseCors })
+      const [session, roleInfo] = await Promise.all([createSession(user.id), loadUserRoles(adminClient, user.id, user.email)])
+      const profile = enrichProfile(user as PortalUser, roleInfo.isAdmin, roleInfo.roles)
+      return jsonResponse({ token: session.token, expiresAt: session.expiresAt, profile, isAdmin: roleInfo.isAdmin }, { headers: responseCors })
+    }
+
+    if (action === "auth_google_callback") {
+      const accessToken = normalizeText(body.accessToken)
+      if (!accessToken) return jsonResponse({ error: "Credencial Google inválida." }, { status: 401, headers: responseCors })
+      const { data, error } = await adminClient.auth.getUser(accessToken)
+      if (error || !data.user?.email) return jsonResponse({ error: "Credencial Google inválida." }, { status: 401, headers: responseCors })
+      const googleIdentity = (data.user.identities || []).find((identity) => identity.provider === "google")
+      const identityData = googleIdentity?.identity_data as Record<string, unknown> | undefined
+      const verifiedEmail = identityData?.email_verified === true
+        && normalizeEmail(String(identityData?.email || "")) === normalizeEmail(data.user.email)
+      if (!verifiedEmail) return jsonResponse({ error: "O Google não confirmou este e-mail." }, { status: 403, headers: responseCors })
+      const { data: user, error: userError } = await adminClient.from("portal_users")
+        .select("id,nome_completo,email,numero,matricula,metodo_login,account_status,created_at,updated_at")
+        .eq("email", normalizeEmail(data.user.email)).maybeSingle()
+      if (userError) throw userError
+      if (!user || !isAccountActive(user)) return jsonResponse({ error: "Não há conta APPE ativa vinculada a este e-mail." }, { status: 403, headers: responseCors })
+      const { error: updateError } = await adminClient.from("portal_users").update({ metodo_login: "gmail" }).eq("id", user.id)
+      if (updateError) throw updateError
+      const [session, roleInfo] = await Promise.all([createSession(user.id), loadUserRoles(adminClient, user.id, user.email)])
+      const profile = enrichProfile({ ...(user as PortalUser), metodo_login: "gmail" }, roleInfo.isAdmin, roleInfo.roles)
+      return jsonResponse({ token: session.token, expiresAt: session.expiresAt, profile, isAdmin: roleInfo.isAdmin }, { headers: responseCors })
+    }
+
     if (action === "prepare_password_recovery") {
       const email = normalizeEmail(body.email)
       if (!EMAIL_PATTERN.test(email)) {
@@ -775,17 +862,15 @@ Deno.serve(async (req) => {
       try {
         const user = await fetchPortalUserByEmail(email)
         if (user && isAccountActive(user)) {
-          await sendPasswordRecoveryEmail(user)
-          return jsonResponse({
-            success: true,
-            delivered: true,
-          }, { headers: responseCors })
+          EdgeRuntime.waitUntil(sendPasswordRecoveryEmail(user, req).catch(() => {
+            console.error("Falha no envio de recuperacao de senha:", { requestId })
+          }))
         }
 
-        return jsonResponse({ success: true, delivered: false }, { headers: responseCors })
-      } catch (error) {
-        console.error("Erro ao preparar recuperacao de senha:", { requestId, error })
-        return jsonResponse({ error: RECOVERY_GENERIC_ERROR_MESSAGE }, { status: 500, headers: responseCors })
+        return jsonResponse({ success: true }, { headers: responseCors })
+      } catch {
+        console.error("Erro ao preparar recuperacao de senha:", { requestId })
+        return jsonResponse({ success: true }, { headers: responseCors })
       }
     }
 
@@ -812,15 +897,13 @@ Deno.serve(async (req) => {
 
     if (action === "reset_password_with_token") {
       const token = normalizeText(body.token)
-      const password = normalizeText(body.password)
+      const password = typeof body.password === "string" ? body.password : ""
       if (!token) {
         return jsonResponse({ error: "Token de recuperacao ausente." }, { status: 400, headers: responseCors })
       }
 
-      if (password.length < RECOVERY_PASSWORD_MIN_LENGTH) {
-        return jsonResponse({
-          error: `A senha deve ter no minimo ${RECOVERY_PASSWORD_MIN_LENGTH} caracteres.`,
-        }, { status: 400, headers: responseCors })
+      if (!validateNewPassword(password)) {
+        return jsonResponse({ error: newPasswordValidationMessage() }, { status: 400, headers: responseCors })
       }
 
       const result = await resetPasswordWithToken(token, password)
@@ -837,11 +920,9 @@ Deno.serve(async (req) => {
         return jsonResponse({ error: "Sessao de recuperacao invalida." }, { status: 401, headers: responseCors })
       }
 
-      const password = normalizeText(body.password)
-      if (password.length < RECOVERY_PASSWORD_MIN_LENGTH) {
-        return jsonResponse({
-          error: `A senha deve ter no minimo ${RECOVERY_PASSWORD_MIN_LENGTH} caracteres.`,
-        }, { status: 400, headers: responseCors })
+      const password = typeof body.password === "string" ? body.password : ""
+      if (!validateNewPassword(password)) {
+        return jsonResponse({ error: newPasswordValidationMessage() }, { status: 400, headers: responseCors })
       }
 
       const portalUser = await fetchPortalUserByEmail(normalizeEmail(authUser.email))
@@ -865,6 +946,19 @@ Deno.serve(async (req) => {
 
       if (updateError) throw updateError
 
+      const { error: tokensError } = await adminClient
+        .from("portal_password_reset_tokens")
+        .update({ used_at: new Date().toISOString() })
+        .eq("user_id", portalUser.id)
+        .is("used_at", null)
+      if (tokensError) throw tokensError
+
+      const { error: sessionsError } = await adminClient
+        .from("portal_sessions")
+        .delete()
+        .eq("user_id", portalUser.id)
+      if (sessionsError) throw sessionsError
+
       return jsonResponse({ success: true }, { headers: responseCors })
     }
 
@@ -876,25 +970,123 @@ Deno.serve(async (req) => {
       return jsonResponse({ courses }, { headers: responseCors })
     }
 
+    if (action === "admin_search_users") {
+      const { session, errorResponse } = await requireAdminWithAudit(req, action, requestId, responseCors)
+      if (errorResponse) return errorResponse; if (!session) return jsonResponse({ error: "Sessao invalida." }, { status: 401, headers: responseCors })
+
+      const query = normalizeText(body.query)
+      const offset = Number.isInteger(body.offset) ? Math.max(0, Number(body.offset)) : 0
+      const limit = Math.min(Number.isInteger(body.limit) ? Number(body.limit) : 25, 50)
+      if (query.length < 2 || query.length > 100 || limit < 1) {
+        return jsonResponse({ error: "Informe uma busca entre 2 e 100 caracteres." }, { status: 400, headers: responseCors })
+      }
+      const { data, error } = await adminClient.rpc("portal_admin_search_users", {
+        p_query: query, p_offset: offset, p_limit: limit,
+      })
+      if (error) throw error
+      const rows = (data || []) as Array<{ total_count: number; [key: string]: unknown }>
+      await recordAuditLog(adminClient, {
+        actorUserId: session.user.id, actorRole: "admin", action: "portal_users_searched",
+        entityType: "portal_user", requestId, outcome: "success",
+        afterData: { resultCount: rows.length },
+      })
+      return jsonResponse({
+        users: rows.map((row) => {
+          const { total_count: _total, ...user } = row
+          return user
+        }),
+        totalCount: Number(rows[0]?.total_count || 0),
+      }, { headers: responseCors })
+    }
+
+    if (action === "admin_anonymize_user") {
+      const { session, errorResponse } = await requireAdminWithAudit(req, action, requestId, responseCors)
+      if (errorResponse) return errorResponse; if (!session) return jsonResponse({ error: "Sessao invalida." }, { status: 401, headers: responseCors })
+
+      const targetUserId = normalizeText(body.targetUserId)
+      const reasonCode = normalizeText(body.reasonCode)
+      const verificationRef = normalizeText(body.verificationRef)
+      const identityVerified = body.identityVerified === true
+      if (!targetUserId || !identityVerified || !/^[A-Za-z0-9._/-]{3,80}$/.test(verificationRef)) {
+        return jsonResponse({ error: "Validação externa, conta e protocolo institucional são obrigatórios." }, { status: 400, headers: responseCors })
+      }
+      const { data, error } = await adminClient.rpc("portal_anonymize_user", {
+        p_actor_user_id: session.user.id, p_target_user_id: targetUserId,
+        p_reason_code: reasonCode, p_verification_ref: verificationRef,
+        p_identity_verified: identityVerified, p_request_id: requestId,
+      })
+      if (error) throw error
+      if (data !== true) return jsonResponse({ error: "Conta não encontrada ou já anonimizada." }, { status: 404, headers: responseCors })
+      return jsonResponse({ success: true }, { headers: responseCors })
+    }
+
+    if (action === "admin_update_course") {
+      const { session, errorResponse } = await requireAdminWithAudit(req, action, requestId, responseCors)
+      if (errorResponse) return errorResponse; if (!session) return jsonResponse({ error: "Sessao invalida." }, { status: 401, headers: responseCors })
+      const courseId = normalizeText(body.courseId)
+      const workload = Number(body.workloadHours)
+      const sessions = Array.isArray(body.sessions) ? body.sessions : []
+      const notifyEnrolled = body.notifyEnrolled === true
+      const modality = normalizeText(body.modality) || null
+      const location = body.location !== undefined ? (normalizeText(body.location) || null) : null
+      if (modality && !["online", "presencial", "ambos"].includes(modality)) {
+        return jsonResponse({ error: "Modalidade invalida." }, { status: 400, headers: responseCors })
+      }
+      if (!courseId || !Number.isInteger(workload) || workload <= 0 || !sessions.length
+        || sessions.some((item: Record<string, unknown>) => !item || !Number.isFinite(Date.parse(String(item.startsAt)))
+          || !Number.isFinite(Date.parse(String(item.endsAt)))
+          || Date.parse(String(item.endsAt)) <= Date.parse(String(item.startsAt)))) {
+        return jsonResponse({ error: "Dados do curso ou encontros inválidos." }, { status: 400, headers: responseCors })
+      }
+      const { data, error } = await adminClient.rpc("portal_admin_update_course", {
+        p_course_id: courseId, p_title: normalizeText(body.title),
+        p_summary: normalizeText(body.summary), p_objective: normalizeText(body.objectiveGeneral),
+        p_program: normalizeText(body.programContent), p_instructors: normalizeText(body.instructors),
+        p_workload: workload, p_sessions: sessions, p_notify_enrolled: notifyEnrolled,
+        p_actor: session.user.id, p_request_id: requestId,
+        p_modality: modality, p_location: location,
+      })
+      if (error) throw error
+      if (!data) return jsonResponse({ error: "Curso não encontrado." }, { status: 404, headers: responseCors })
+      if (notifyEnrolled) wakeNotificationOutbox(requestId)
+      return jsonResponse({ success: true, notificationsQueued: notifyEnrolled }, { headers: responseCors })
+    }
+
+    if (action === "admin_add_enrollment") {
+      const { session, errorResponse } = await requireAdminWithAudit(req, action, requestId, responseCors)
+      if (errorResponse) return errorResponse; if (!session) return jsonResponse({ error: "Sessao invalida." }, { status: 401, headers: responseCors })
+      const courseId = normalizeText(body.courseId)
+      let userId = normalizeText(body.userId)
+      const matricula = normalizeText(body.matricula)
+      if (!courseId || (!userId && !MATRICULA_PATTERN.test(matricula))) return jsonResponse({ error: "Curso e matrícula válida são obrigatórios." }, { status: 400, headers: responseCors })
+      if (!userId) {
+        const { data: student, error: studentError } = await adminClient.from("portal_users")
+          .select("id").eq("matricula", matricula).eq("account_status", "active").maybeSingle()
+        if (studentError) throw studentError
+        if (!student) return jsonResponse({ error: "Servidor ativo não encontrado." }, { status: 404, headers: responseCors })
+        userId = student.id
+      }
+      const { data: enrollmentId, error } = await adminClient.rpc("portal_admin_add_enrollment", {
+        p_course_id: courseId, p_user_id: userId, p_actor_user_id: session.user.id, p_request_id: requestId,
+      })
+      if (error) throw error
+      wakeNotificationOutbox(requestId)
+      return jsonResponse({ success: true, enrollmentId }, { headers: responseCors })
+    }
+
     if (action === "admin_remove_enrollment") {
       const { session, errorResponse } = await requireAdminWithAudit(req, action, requestId, responseCors)
-      if (errorResponse || !session) return errorResponse
+      if (errorResponse) return errorResponse; if (!session) return jsonResponse({ error: "Sessao invalida." }, { status: 401, headers: responseCors })
 
       const enrollmentId = normalizeText(body.enrollmentId)
       if (!enrollmentId) {
         return jsonResponse({ error: "Inscricao invalida." }, { status: 400, headers: responseCors })
       }
 
-      await removeEnrollmentAsAdmin(enrollmentId)
-      await recordAuditLog(adminClient, {
-        actorUserId: session.user.id,
-        actorRole: "admin",
-        action: "enrollment_removed_by_admin",
-        entityType: "course_enrollment",
-        entityId: enrollmentId,
-        requestId,
-        outcome: "success",
-      })
+      const reason = normalizeText(body.reason)
+      if (reason.length < 3) return jsonResponse({ error: "Informe o motivo da remoção." }, { status: 400, headers: responseCors })
+      await removeEnrollmentAsAdmin(enrollmentId, session.user.id, reason, requestId)
+      wakeNotificationOutbox(requestId)
 
       return jsonResponse({
         success: true,
@@ -903,41 +1095,36 @@ Deno.serve(async (req) => {
 
     if (action === "admin_delete_course") {
       const { session, errorResponse } = await requireAdminWithAudit(req, action, requestId, responseCors)
-      if (errorResponse || !session) return errorResponse
+      if (errorResponse) return errorResponse; if (!session) return jsonResponse({ error: "Sessao invalida." }, { status: 401, headers: responseCors })
 
       const courseId = normalizeText(body.courseId)
       if (!courseId) {
         return jsonResponse({ error: "Curso invalido." }, { status: 400, headers: responseCors })
       }
 
-      await removeCourseAsAdmin(courseId)
-      await recordAuditLog(adminClient, {
-        actorUserId: session.user.id,
-        actorRole: "admin",
-        action: "course_deleted_by_admin",
-        entityType: "portal_course",
-        entityId: courseId,
-        requestId,
-        outcome: "success",
-      })
+      await removeCourseAsAdmin(courseId, session.user.id, requestId)
 
       return jsonResponse({ success: true }, { headers: responseCors })
     }
 
     if (action === "admin_create_course") {
       const { session, errorResponse } = await requireAdminWithAudit(req, action, requestId, responseCors)
-      if (errorResponse || !session) return errorResponse
+      if (errorResponse) return errorResponse; if (!session) return jsonResponse({ error: "Sessao invalida." }, { status: 401, headers: responseCors })
 
       const title = normalizeText(body.title)
       const description = normalizeText(body.description)
       const instructorName = normalizeText(body.instructorName)
       const startsAt = normalizeText(body.startsAt)
+      const objectiveGeneral = normalizeText(body.objectiveGeneral)
+      const programContent = normalizeText(body.programContent)
+      const workloadHours = Number(body.workloadHours)
+      const sessions = Array.isArray(body.sessions) ? body.sessions : []
       const modality = normalizeText(body.modality)
       const capacityLimit = Number.parseInt(String(body.capacityLimit ?? ""), 10)
       const location = normalizeText(body.location) || null
 
-      if (!title || !description || !instructorName || !startsAt) {
-        return jsonResponse({ error: "Preencha nome, descricao, instrutor e horario do curso." }, { status: 400, headers: responseCors })
+      if (!title || !description || !instructorName || !startsAt || !objectiveGeneral || !programContent || !Number.isInteger(workloadHours) || workloadHours < 1 || !sessions.length) {
+        return jsonResponse({ error: "Preencha título, resumo, objetivo, conteúdo, carga horária e encontros." }, { status: 400, headers: responseCors })
       }
 
       if (!["online", "presencial", "ambos"].includes(modality)) {
@@ -952,40 +1139,24 @@ Deno.serve(async (req) => {
         return jsonResponse({ error: "Informe um limite de vagas valido." }, { status: 400, headers: responseCors })
       }
 
-      const course = await createCourseAsAdmin({
-        title,
-        description,
-        instructorName,
-        startsAt,
-        modality,
-        capacityLimit,
-        location,
-        createdBy: session.user.id,
+      const { data: courseId, error: createError } = await adminClient.rpc("portal_admin_create_course", {
+        p_title: title, p_summary: description, p_objective: objectiveGeneral,
+        p_program: programContent, p_instructors: instructorName, p_workload: workloadHours,
+        p_modality: modality, p_location: location, p_capacity: capacityLimit,
+        p_sessions: sessions, p_actor: session.user.id, p_request_id: requestId,
       })
-
-      await recordAuditLog(adminClient, {
-        actorUserId: session.user.id,
-        actorRole: "admin",
-        action: "course_created",
-        entityType: "portal_course",
-        entityId: course.id,
-        requestId,
-        afterData: {
-          title: course.title,
-          modality: course.modality,
-          capacity_limit: course.capacity_limit,
-          starts_at: course.starts_at,
-          status: course.status,
-        },
-        outcome: "success",
-      })
+      if (createError) throw createError
+      const { data: course, error: fetchError } = await adminClient.from("portal_courses")
+        .select("id,title,description,summary,instructor_name,starts_at,modality,location,status,capacity_limit,slug,created_at,updated_at")
+        .eq("id", courseId).single()
+      if (fetchError) throw fetchError
 
       return jsonResponse({ success: true, course }, { headers: responseCors })
     }
 
     if (action === "admin_update_course_status") {
       const { session, errorResponse } = await requireAdminWithAudit(req, action, requestId, responseCors)
-      if (errorResponse || !session) return errorResponse
+      if (errorResponse) return errorResponse; if (!session) return jsonResponse({ error: "Sessao invalida." }, { status: 401, headers: responseCors })
 
       const courseId = normalizeText(body.courseId)
       const status = normalizeText(body.status) as "aberto" | "encerrado"
@@ -1011,7 +1182,7 @@ Deno.serve(async (req) => {
 
     if (action === "admin_update_course_capacity") {
       const { session, errorResponse } = await requireAdminWithAudit(req, action, requestId, responseCors)
-      if (errorResponse || !session) return errorResponse
+      if (errorResponse) return errorResponse; if (!session) return jsonResponse({ error: "Sessao invalida." }, { status: 401, headers: responseCors })
 
       const courseId = normalizeText(body.courseId)
       const capacityLimit = Number.parseInt(String(body.capacityLimit ?? ""), 10)
@@ -1020,27 +1191,23 @@ Deno.serve(async (req) => {
         return jsonResponse({ error: "Dados do curso invalidos." }, { status: 400, headers: responseCors })
       }
 
-      const course = await updateCourseCapacityAsAdmin(courseId, capacityLimit)
-      await recordAuditLog(adminClient, {
-        actorUserId: session.user.id,
-        actorRole: "admin",
-        action: "course_capacity_updated",
-        entityType: "portal_course",
-        entityId: course.id,
-        requestId,
-        afterData: {
-          capacity_limit: course.capacity_limit,
-          status: course.status,
-        },
-        outcome: "success",
+      const reason = normalizeText(body.reason)
+      if (reason.length < 3) return jsonResponse({ error: "Informe o motivo da alteração de capacidade." }, { status: 400, headers: responseCors })
+      const { error: capacityError } = await adminClient.rpc("portal_admin_reduce_capacity", {
+        p_course_id: courseId, p_new_capacity: capacityLimit, p_actor_user_id: session.user.id, p_reason: reason, p_request_id: requestId,
       })
-
+      if (capacityError) throw capacityError
+      wakeNotificationOutbox(requestId)
+      const { data: course, error: courseError } = await adminClient.from("portal_courses")
+        .select("id,title,description,instructor_name,starts_at,modality,location,status,capacity_limit,created_at,updated_at")
+        .eq("id", courseId).single()
+      if (courseError) throw courseError
       return jsonResponse({ success: true, course }, { headers: responseCors })
     }
 
     if (action === "login") {
       const matricula = normalizeText(body.matricula)
-      const password = normalizeText(body.password)
+      const password = typeof body.password === "string" ? body.password : ""
 
       if (!matricula || !password) {
         return jsonResponse({ error: "Preencha matricula e senha." }, { status: 400, headers: responseCors })
@@ -1111,8 +1278,8 @@ Deno.serve(async (req) => {
       const email = normalizeEmail(body.email)
       const numero = normalizeText(body.numero)
       const matricula = normalizeText(body.matricula)
-      const password = normalizeText(body.password)
-      const confirmPassword = normalizeText(body.confirmPassword)
+      const password = typeof body.password === "string" ? body.password : ""
+      const confirmPassword = typeof body.confirmPassword === "string" ? body.confirmPassword : ""
 
       const validationMessage = validateRegistrationInput({
         nomeCompleto,
@@ -1199,7 +1366,7 @@ Deno.serve(async (req) => {
 
     if (action === "update_profile") {
       const { session, errorResponse } = await requireSession(req, adminClient, responseCors, { sha256: sha256Hex })
-      if (errorResponse || !session) return errorResponse
+      if (errorResponse) return errorResponse; if (!session) return jsonResponse({ error: "Sessao invalida." }, { status: 401, headers: responseCors })
 
       const nomeCompleto = normalizeText(body.nomeCompleto)
       const email = normalizeEmail(body.email)
@@ -1269,3 +1436,5 @@ Deno.serve(async (req) => {
     }, { status: 500, headers: responseCors })
   }
 })
+
+

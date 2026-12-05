@@ -13,19 +13,19 @@
   <main class="page-shell">
     <section class="card">
       <header class="card-hero">
-        <span class="eyebrow">Seguranca de acesso</span>
-        <h1>Recupere sua senha com seguranca.</h1>
-        <p>Informe seu e-mail institucional para receber um link temporario de redefinicao de senha.</p>
+        <span class="eyebrow">Segurança de acesso</span>
+        <h1>Recupere sua senha com segurança.</h1>
+        <p>Informe o e-mail cadastrado para receber um link temporário de redefinição de senha.</p>
       </header>
 
       <div class="card-body">
         <a class="back-link" href="../login.html">← Voltar para o login</a>
 
         <div class="panel">
-          <strong>Como funciona:</strong> se o e-mail existir no portal, enviaremos instrucoes para continuar a recuperacao sem revelar se a conta esta cadastrada.
+          <strong>Como funciona:</strong> se o e-mail existir no portal, enviaremos um link válido por 45 minutos para redefinir sua senha. Confira também a caixa de spam ou lixeira.
         </div>
 
-        <p class="status info show" id="status-box">Preencha seu e-mail e enviaremos um link valido para atualizar sua senha.</p>
+        <p class="status info show" id="status-box">Preencha seu e-mail e enviaremos um link válido para atualizar sua senha.</p>
 
         <form id="forgot-password-form" novalidate>
           <div class="field">
@@ -35,7 +35,7 @@
           </div>
 
           <div class="actions">
-            <button class="btn btn-primary" id="submit-button" type="submit">Enviar link de recuperacao</button>
+            <button class="btn btn-primary" id="submit-button" type="submit">Enviar link de recuperação</button>
             <a class="btn btn-secondary" href="../login.html">Cancelar</a>
           </div>
         </form>
@@ -67,7 +67,7 @@
     function setLoading(isLoading) {
       emailInput.disabled = isLoading;
       submitButton.disabled = isLoading;
-      submitButton.textContent = isLoading ? "Enviando..." : "Enviar link de recuperacao";
+      submitButton.textContent = isLoading ? "Enviando..." : "Enviar link de recuperação";
     }
 
     form.addEventListener("submit", async (event) => {

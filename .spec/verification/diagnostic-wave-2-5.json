@@ -1,0 +1,71 @@
+{
+  "feature": "diagnostic-wave-2-5",
+  "timestamp": "2026-12-05T18:28:44.836Z",
+  "gitRev": "4317280",
+  "command": "node --test --test-reporter=tap",
+  "reporter": "tap",
+  "exitCode": 0,
+  "testsParsed": 35,
+  "results": {
+    "AC-024": {
+      "status": "pass",
+      "testName": "AC-024: magic link has a separate purpose, expiry, atomic single use, and generic response @spec:AC-024",
+      "method": "tap"
+    },
+    "AC-025": {
+      "status": "pass",
+      "testName": "AC-025: Google OAuth accepts only verified existing portal accounts @spec:AC-025",
+      "method": "tap"
+    },
+    "AC-026": {
+      "status": "pass",
+      "testName": "AC-026: legacy courses stay published with description summary and capacity open @spec:AC-026",
+      "method": "tap"
+    },
+    "AC-027": {
+      "status": "pass",
+      "testName": "AC-027: course detail resolves canonical slugs and aliases with ordered sessions @spec:AC-027",
+      "method": "tap"
+    },
+    "AC-028": {
+      "status": "pass",
+      "testName": "AC-028: enrollments preserve lifecycle history and transactionally enqueue mail @spec:AC-028",
+      "method": "tap"
+    },
+    "AC-029": {
+      "status": "pass",
+      "testName": "AC-029: capacity reduction locks course and manual enrollment/removal are audited @spec:AC-029",
+      "method": "tap"
+    },
+    "AC-030": {
+      "status": "pass",
+      "testName": "AC-030/031: course publication validates syllabus; archive and edit notification are explicit @spec:AC-030 @spec:AC-031",
+      "method": "tap"
+    },
+    "AC-031": {
+      "status": "pass",
+      "testName": "AC-030/031: course publication validates syllabus; archive and edit notification are explicit @spec:AC-030 @spec:AC-031",
+      "method": "tap"
+    },
+    "AC-032": {
+      "status": "pass",
+      "testName": "AC-032: protected XLSX export has text cells, formula guard, optional history, and audit @spec:AC-032",
+      "method": "tap"
+    },
+    "AC-033": {
+      "status": "pass",
+      "testName": "AC-033: Calendar links use the structured UTC start and end of a session @spec:AC-033",
+      "method": "tap"
+    }
+  },
+  "principles": {
+    "P-003": {
+      "status": "pass",
+      "testName": "P-003: Funções privilegiadas e dados privados protegidos no banco @principle:P-003"
+    },
+    "P-004": {
+      "status": "pass",
+      "testName": "P-004: Dados pessoais nunca em log nem HTML inseguro @principle:P-004"
+    }
+  }
+}

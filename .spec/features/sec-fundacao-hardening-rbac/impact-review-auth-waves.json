@@ -1,0 +1,5 @@
+{
+  "summary": "Revisei os contratos da fundação após a evolução da Onda 2. Mudança em portal-auth e em onpspec.config.json adiciona hardening de recuperação e helper de política; mantém sessões próprias, RBAC, allowlist e contratos das ações existentes. DEC-016 e autorização para evoluir módulos compartilhados foram aprovadas pelo usuário.",
+  "reviewer": "Codex",
+  "conflicts": []
+}

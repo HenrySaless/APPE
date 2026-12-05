@@ -59,7 +59,7 @@
     background: #fff;
   }
   .field textarea {
-    min-height: 110px;
+    min-height: 90px;
     resize: vertical;
   }
   .field .helper {
@@ -88,6 +88,7 @@
   .course-meta {
     color: var(--muted);
     font-size: 0.92rem;
+    margin-top: 0.2rem;
   }
   .course-description {
     color: var(--text);
@@ -96,8 +97,9 @@
   }
   .course-admin-actions {
     display: flex;
-    gap: 0.7rem;
+    gap: 0.6rem;
     flex-wrap: wrap;
+    align-items: center;
     margin-bottom: 0.9rem;
   }
   .pill {
@@ -140,7 +142,72 @@
     margin-bottom: 0.9rem;
   }
   .capacity-form input {
-    width: 120px;
+    width: 110px;
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    padding: 0.5rem 0.7rem;
+    font: inherit;
+  }
+  .export-bar {
+    display: flex;
+    gap: 0.75rem;
+    align-items: center;
+    flex-wrap: wrap;
+    margin-bottom: 0.9rem;
+  }
+  .inline-check {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 0.86rem;
+    color: var(--muted);
+  }
+  .course-edit-details {
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 0.75rem 0.9rem;
+    background: rgba(255,255,255,0.7);
+    margin-bottom: 0.9rem;
+  }
+  .course-edit-details summary {
+    cursor: pointer;
+    color: var(--navy);
+    font-weight: 700;
+    font-size: 0.92rem;
+  }
+  .course-edit-form {
+    display: grid;
+    gap: 0.65rem;
+    margin-top: 0.85rem;
+  }
+  .course-edit-form label {
+    display: grid;
+    gap: 0.3rem;
+    color: var(--navy);
+    font-size: 0.85rem;
+    font-weight: 700;
+  }
+  .course-edit-form input,
+  .course-edit-form textarea,
+  .course-edit-form select {
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    padding: 0.6rem 0.75rem;
+    font: inherit;
+    font-weight: 400;
+    background: #fff;
+  }
+  .course-edit-form textarea {
+    min-height: 76px;
+    resize: vertical;
+  }
+  .edit-session, .extra-session {
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 0.75rem;
+    display: grid;
+    gap: 0.5rem;
+    margin-bottom: 0.6rem;
   }
   table {
     width: 100%;
@@ -163,7 +230,7 @@
   }
   .empty { color: var(--muted); }
   .table-actions {
-    width: 150px;
+    width: 140px;
   }
   .remove-btn {
     border: 1px solid rgba(192,41,42,0.18);
@@ -188,7 +255,7 @@
 <body>
   <main class="container">
     <h1>Painel administrativo</h1>
-    <p class="subtitle">Veja os inscritos por curso com nome completo, telefone e matrícula. O acesso é liberado somente para e-mails definidos como admin no backend.</p>
+    <p class="subtitle">Veja os inscritos por curso com nome completo, telefone e matrícula, gerencie vagas, edite informações dos cursos e exporte listas.</p>
 
     <div class="actions">
       <a class="btn primary" href="dashboard.html">Voltar ao dashboard</a>
@@ -201,7 +268,7 @@
     <div class="admin-grid">
       <section class="admin-panel">
         <h2>Novo curso</h2>
-        <p>Crie um curso novo com descrição, instrutor, horário exato e modalidade. Cursos novos já nascem com inscrições abertas.</p>
+        <p>Crie um curso novo com descrição, ementa, instrutor, encontros e modalidade. Cursos novos já nascem com inscrições abertas.</p>
 
         <form id="course-form">
           <div class="field">
@@ -210,19 +277,43 @@
           </div>
 
           <div class="field">
-            <label for="course-description">Descrição</label>
+            <label for="course-description">Resumo / Descrição</label>
             <textarea id="course-description" name="description" required></textarea>
           </div>
 
           <div class="field">
-            <label for="course-instructor">Instrutor</label>
+            <label for="course-objective">Objetivo geral</label>
+            <textarea id="course-objective" name="objectiveGeneral" required></textarea>
+          </div>
+
+          <div class="field">
+            <label for="course-content">Conteúdo programático</label>
+            <textarea id="course-content" name="programContent" required></textarea>
+          </div>
+
+          <div class="field">
+            <label for="course-instructor">Instrutor(es)</label>
             <input id="course-instructor" name="instructorName" type="text" required>
           </div>
 
           <div class="field">
-            <label for="course-starts-at">Dia, mês e horário</label>
+            <label for="course-workload">Carga horária (horas)</label>
+            <input id="course-workload" name="workloadHours" type="number" min="1" step="1" required>
+          </div>
+
+          <div class="field">
+            <label for="course-starts-at">Início do 1º encontro</label>
             <input id="course-starts-at" name="startsAt" type="datetime-local" required>
-            <span class="helper">Este horário aparece para todos os usuários e controla a ordenação dos cursos.</span>
+          </div>
+
+          <div class="field">
+            <label for="course-ends-at">Término do 1º encontro</label>
+            <input id="course-ends-at" name="endsAt" type="datetime-local" required>
+          </div>
+
+          <div id="extra-sessions"></div>
+          <div class="field">
+            <button type="button" class="toggle-btn" id="add-session">+ Adicionar encontro</button>
           </div>
 
           <div class="field">
@@ -237,7 +328,7 @@
           <div class="field">
             <label for="course-capacity-limit">Limite de vagas</label>
             <input id="course-capacity-limit" name="capacityLimit" type="number" min="1" step="1" required>
-            <span class="helper">Quando o limite for atingido, o curso sera encerrado automaticamente.</span>
+            <span class="helper">Quando o limite for atingido, o curso será encerrado automaticamente.</span>
           </div>
 
           <div class="field">
@@ -255,12 +346,10 @@
 
 <script src="appe.config.js"></script>
 <script type="module">
-  import { callPortalAuthWithSession } from "./lib/portal-auth.js";
+  import { callPortalAuthWithSession, functionsBaseUrl, supabaseAnonKey } from "./lib/portal-auth.js";
   import { getStoredSession, setStoredSession, clearStoredSession } from "./lib/portal-session.js";
   import { clearChildren, el } from "./lib/dom.js";
   import { formatRecifeDateTime } from "./lib/date-utils.js";
-
-  let adminCourses = [];
 
   function setStatus(message, type) {
     const element = document.getElementById('status');
@@ -272,9 +361,32 @@
     return status === 'encerrado' ? 'Vagas encerradas' : 'Inscrições abertas';
   }
 
+  function toRecifeInput(value) {
+    if (!value) return '';
+    const date = new Date(value);
+    if (!Number.isFinite(date.getTime())) return '';
+    const parts = Object.fromEntries(
+      new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'America/Recife',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        hourCycle: 'h23',
+      }).formatToParts(date).map((part) => [part.type, part.value]),
+    );
+    return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}`;
+  }
+
   function buildInscritosTable(course) {
+    const inscritos = course.inscritos || [];
+    if (!inscritos.length) {
+      return el('p', { className: 'empty', text: 'Nenhum servidor inscrito até o momento.' });
+    }
+
     const tbody = el('tbody');
-    for (const person of course.inscritos || []) {
+    for (const person of inscritos) {
       const removeButton = el('button', {
         type: 'button',
         className: 'remove-btn',
@@ -292,7 +404,7 @@
           el('td', { text: person.numero || '-' }),
           el('td', { text: person.matricula }),
           el('td', {}, [removeButton]),
-        ])
+        ]),
       );
     }
 
@@ -309,9 +421,96 @@
     ]);
   }
 
+  function buildEditSessionRow(sessionItem, fallbackLocation, index) {
+    const row = el('div', { className: 'edit-session' }, [
+      el('strong', { text: `Encontro ${index + 1}` }),
+      el('label', {}, [
+        'Início',
+        el('input', {
+          type: 'datetime-local',
+          className: 'edit-session-start',
+          value: toRecifeInput(sessionItem.starts_at),
+          required: true,
+        }),
+      ]),
+      el('label', {}, [
+        'Término',
+        el('input', {
+          type: 'datetime-local',
+          className: 'edit-session-end',
+          value: toRecifeInput(sessionItem.ends_at),
+          required: true,
+        }),
+      ]),
+      el('label', {}, [
+        'Local do encontro',
+        el('input', {
+          type: 'text',
+          className: 'edit-session-location',
+          value: sessionItem.location ?? fallbackLocation ?? '',
+          placeholder: 'Opcional',
+        }),
+      ]),
+      el('button', { type: 'button', className: 'toggle-btn remove-edit-session', text: 'Remover encontro' }),
+    ]);
+    return row;
+  }
+
+  function buildEditCourseDetails(course, enrolledCount) {
+    const sessionsList = course.sessions?.length
+      ? course.sessions
+      : [{ starts_at: course.starts_at, ends_at: course.ends_at || '', location: course.location || '' }];
+
+    const sessionsContainer = el(
+      'div',
+      { className: 'edit-sessions' },
+      sessionsList.map((item, idx) => buildEditSessionRow(item, course.location, idx)),
+    );
+
+    const modalitySelect = el('select', { name: 'modality', required: true }, [
+      el('option', { value: 'online', text: 'Online' }),
+      el('option', { value: 'presencial', text: 'Presencial' }),
+      el('option', { value: 'ambos', text: 'Ambos' }),
+    ]);
+    modalitySelect.value = course.modality || 'online';
+
+    const editForm = el('form', {
+      className: 'course-edit-form',
+      dataset: {
+        courseId: course.id,
+        courseTitle: course.title,
+        activeCount: String(enrolledCount),
+      },
+    }, [
+      el('label', {}, ['Título do curso', el('input', { type: 'text', name: 'title', value: course.title || '', required: true })]),
+      el('label', {}, ['Resumo / Descrição', el('textarea', { name: 'summary', value: course.summary || course.description || '', required: true })]),
+      el('label', {}, ['Objetivo geral', el('textarea', { name: 'objectiveGeneral', value: course.objective_general || '', required: true })]),
+      el('label', {}, ['Conteúdo programático', el('textarea', { name: 'programContent', value: course.program_content || '', required: true })]),
+      el('label', {}, ['Instrutor(es)', el('input', { type: 'text', name: 'instructors', value: course.instructors || course.instructor_name || '', required: true })]),
+      el('label', {}, ['Carga horária (horas)', el('input', { type: 'number', name: 'workloadHours', min: '1', step: '1', value: course.workload_hours ?? '', required: true })]),
+      el('label', {}, ['Modalidade', modalitySelect]),
+      el('label', {}, ['Local principal', el('input', { type: 'text', name: 'location', value: course.location || '', placeholder: 'Opcional para online' })]),
+      sessionsContainer,
+      el('div', { className: 'course-admin-actions' }, [
+        el('button', { type: 'button', className: 'toggle-btn add-edit-session', text: '+ Adicionar encontro' }),
+      ]),
+      el('label', { className: 'inline-check' }, [
+        el('input', { type: 'checkbox', name: 'notifyEnrolled' }),
+        'Notificar inscritos ativos por e-mail sobre esta atualização',
+      ]),
+      el('div', {}, [
+        el('button', { type: 'submit', className: 'btn primary', text: 'Salvar alterações' }),
+      ]),
+    ]);
+
+    return el('details', { className: 'course-edit-details' }, [
+      el('summary', { text: 'Editar informações do curso' }),
+      editForm,
+    ]);
+  }
+
   function renderCourses(courses) {
     const container = document.getElementById('courses');
-    adminCourses = courses;
     clearChildren(container);
 
     if (!courses.length) {
@@ -321,7 +520,7 @@
 
     for (const course of courses) {
       const enrolledCount = (course.inscritos || []).length;
-      const limitText = course.capacity_limit ?? 'Nao definido';
+      const limitText = course.capacity_limit ?? 'Não definido';
 
       const toggleButton = el('button', {
         type: 'button',
@@ -334,10 +533,20 @@
         },
       });
 
+      const addEnrollmentButton = el('button', {
+        type: 'button',
+        className: 'toggle-btn add-enrollment-btn',
+        text: '+ Inscrever servidor',
+        dataset: {
+          courseId: course.id,
+          courseTitle: course.title,
+        },
+      });
+
       const deleteButton = el('button', {
         type: 'button',
         className: 'danger-btn delete-course-btn',
-        text: 'Excluir curso',
+        text: 'Remover curso',
         dataset: {
           courseId: course.id,
           courseTitle: course.title,
@@ -350,6 +559,7 @@
         dataset: {
           courseId: course.id,
           courseTitle: course.title,
+          enrolledCount: String(enrolledCount),
         },
       }, [
         el('label', { htmlFor: capacityInputId, text: 'Limite de vagas' }),
@@ -369,21 +579,42 @@
         }),
       ]);
 
+      const exportBar = el('div', { className: 'export-bar' }, [
+        el('button', {
+          type: 'button',
+          className: 'toggle-btn export-enrollments-btn',
+          text: 'Exportar inscritos (.xlsx)',
+          dataset: {
+            courseId: course.id,
+            courseTitle: course.title,
+          },
+        }),
+        el('label', { className: 'inline-check' }, [
+          el('input', { type: 'checkbox', className: 'export-include-cancelled' }),
+          'Incluir cancelados',
+        ]),
+      ]);
+
+      const metaParts = [
+        `Modalidade: ${course.modality}`,
+        `Data: ${formatRecifeDateTime(course.starts_at)}`,
+        `Instrutor: ${course.instructors || course.instructor_name}`,
+      ];
+      if (course.location) metaParts.push(`Local: ${course.location}`);
+      if (course.workload_hours) metaParts.push(`Carga horária: ${course.workload_hours}h`);
+
       const card = el('article', { className: 'course-card' }, [
         el('div', { className: 'course-header' }, [
           el('div', {}, [
             el('div', { className: 'course-title', text: course.title }),
-            el('div', {
-              className: 'course-meta',
-              text: `Modalidade: ${course.modality} | Data: ${formatRecifeDateTime(course.starts_at)} | Instrutor: ${course.instructor_name}`,
-            }),
+            el('div', { className: 'course-meta', text: metaParts.join(' | ') }),
           ]),
           el('div', {
             className: 'course-meta',
             text: `Inscritos: ${enrolledCount} | Limite: ${limitText}`,
           }),
         ]),
-        el('p', { className: 'course-description', text: course.description }),
+        el('p', { className: 'course-description', text: course.summary || course.description }),
         el('div', { className: 'course-admin-actions' }, [
           el('span', {
             className: `pill ${course.status === 'encerrado' ? 'closed' : ''}`,
@@ -394,9 +625,12 @@
             text: `Vagas: ${enrolledCount} / ${limitText}`,
           }),
           toggleButton,
+          addEnrollmentButton,
           deleteButton,
         ]),
         capacityForm,
+        exportBar,
+        buildEditCourseDetails(course, enrolledCount),
         buildInscritosTable(course),
       ]);
 
@@ -407,7 +641,7 @@
   async function reloadAdminCourses(sessionToken, successMessage) {
     const payload = await callPortalAuthWithSession({ action: 'admin_list_courses' }, sessionToken);
     renderCourses(payload.courses || []);
-    setStatus(successMessage || 'Painel administrativo carregado com sucesso.');
+    setStatus(successMessage || 'Painel administrativo carregado com sucesso.', successMessage ? 'success' : '');
   }
 
   async function removeEnrollment(button) {
@@ -418,22 +652,24 @@
     }
 
     const enrollmentId = button.dataset.enrollmentId;
-    const studentName = button.dataset.studentName || 'este aluno';
+    const studentName = button.dataset.studentName || 'este servidor';
     const courseTitle = button.dataset.courseTitle || 'este curso';
-
-    const confirmed = window.confirm(`Deseja excluir ${studentName} do curso "${courseTitle}"?`);
-    if (!confirmed) return;
+    const reason = window.prompt(`Informe o motivo para remover ${studentName} de "${courseTitle}" (mínimo 3 caracteres):`)?.trim();
+    if (!reason || reason.length < 3) {
+      setStatus('A remoção de inscrito exige um motivo com pelo menos 3 caracteres.', 'error');
+      return;
+    }
 
     button.disabled = true;
     button.textContent = 'Excluindo...';
 
     try {
-      await callPortalAuthWithSession({ action: 'admin_remove_enrollment', enrollmentId }, session.token);
+      await callPortalAuthWithSession({ action: 'admin_remove_enrollment', enrollmentId, reason }, session.token);
       await reloadAdminCourses(session.token, `Inscrição de ${studentName} removida com sucesso.`);
     } catch (error) {
       button.disabled = false;
       button.textContent = 'Excluir';
-      setStatus(error.message || 'Nao foi possivel excluir a inscrição.', 'error');
+      setStatus(error.message || 'Não foi possível excluir a inscrição.', 'error');
     }
   }
 
@@ -445,21 +681,22 @@
     }
 
     const courseId = button.dataset.courseId;
-    const courseTitle = button.dataset.courseTitle || 'este curso';
     const nextStatus = button.dataset.nextStatus;
-    const actionLabel = nextStatus === 'encerrado' ? 'encerrar as vagas de' : 'reabrir as vagas de';
-
-    const confirmed = window.confirm(`Deseja ${actionLabel} "${courseTitle}"?`);
-    if (!confirmed) return;
+    const courseTitle = button.dataset.courseTitle || 'este curso';
 
     button.disabled = true;
 
     try {
       await callPortalAuthWithSession({ action: 'admin_update_course_status', courseId, status: nextStatus }, session.token);
-      await reloadAdminCourses(session.token, `Status do curso "${courseTitle}" atualizado com sucesso.`);
+      await reloadAdminCourses(
+        session.token,
+        nextStatus === 'encerrado'
+          ? `Vagas do curso "${courseTitle}" encerradas.`
+          : `Vagas do curso "${courseTitle}" reabertas.`,
+      );
     } catch (error) {
       button.disabled = false;
-      setStatus(error.message || 'Nao foi possivel atualizar o curso.', 'error');
+      setStatus(error.message || 'Não foi possível atualizar o status do curso.', 'error');
     }
   }
 
@@ -472,12 +709,27 @@
 
     const courseId = form.dataset.courseId;
     const courseTitle = form.dataset.courseTitle || 'este curso';
+    const enrolledCount = Number(form.dataset.enrolledCount || 0);
     const input = form.querySelector('input[type="number"]');
     const capacityLimit = input?.value?.trim();
+    const numericLimit = Number.parseInt(capacityLimit || '', 10);
 
-    if (!capacityLimit) {
-      setStatus('Informe um limite de vagas valido.', 'error');
+    if (!Number.isInteger(numericLimit) || numericLimit <= 0) {
+      setStatus('Informe um limite de vagas válido maior que zero.', 'error');
       input?.focus();
+      return;
+    }
+
+    if (numericLimit < enrolledCount) {
+      const confirmed = window.confirm(
+        `Atenção: "${courseTitle}" possui ${enrolledCount} inscrito(s) ativo(s). Reduzir o limite para ${numericLimit} revogará os inscritos ativos e enviará notificação por e-mail. Deseja continuar?`,
+      );
+      if (!confirmed) return;
+    }
+
+    const reason = window.prompt('Informe o motivo da alteração de vagas (mínimo 3 caracteres):')?.trim();
+    if (!reason || reason.length < 3) {
+      setStatus('A alteração de vagas exige um motivo com pelo menos 3 caracteres.', 'error');
       return;
     }
 
@@ -485,11 +737,62 @@
     if (submitButton) submitButton.disabled = true;
 
     try {
-      await callPortalAuthWithSession({ action: 'admin_update_course_capacity', courseId, capacityLimit }, session.token);
+      await callPortalAuthWithSession({ action: 'admin_update_course_capacity', courseId, capacityLimit: numericLimit, reason }, session.token);
       await reloadAdminCourses(session.token, `Limite de vagas do curso "${courseTitle}" atualizado com sucesso.`);
     } catch (error) {
       if (submitButton) submitButton.disabled = false;
-      setStatus(error.message || 'Nao foi possivel atualizar o limite de vagas.', 'error');
+      setStatus(error.message || 'Não foi possível atualizar o limite de vagas.', 'error');
+    }
+  }
+
+  async function updateCourse(form) {
+    const session = getStoredSession();
+    if (!session?.token) {
+      window.location.href = 'login.html';
+      return;
+    }
+
+    const notifyEnrolled = form.elements.notifyEnrolled.checked;
+    const activeCount = Number(form.dataset.activeCount || 0);
+    const toRecifeIso = (value) => value ? new Date(`${value}:00-03:00`).toISOString() : '';
+    const sessions = [...form.querySelectorAll('.edit-session')].map((row, sortOrder) => ({
+      startsAt: toRecifeIso(row.querySelector('.edit-session-start').value),
+      endsAt: toRecifeIso(row.querySelector('.edit-session-end').value),
+      location: row.querySelector('.edit-session-location').value.trim(),
+      sortOrder,
+    }));
+
+    if (!sessions.length || sessions.some((item) => !item.startsAt || !item.endsAt || Date.parse(item.endsAt) <= Date.parse(item.startsAt))) {
+      setStatus('Cada encontro precisa de início e término válidos, com término após o início.', 'error');
+      return;
+    }
+
+    if (notifyEnrolled && !window.confirm(`Prévia: serão enviados e-mails para ${activeCount} inscrito(s) ativo(s) de "${form.dataset.courseTitle}". Confirmar?`)) {
+      return;
+    }
+
+    const submitButton = form.querySelector('button[type="submit"]');
+    if (submitButton) submitButton.disabled = true;
+
+    try {
+      await callPortalAuthWithSession({
+        action: 'admin_update_course',
+        courseId: form.dataset.courseId,
+        title: form.elements.title.value.trim(),
+        summary: form.elements.summary.value.trim(),
+        objectiveGeneral: form.elements.objectiveGeneral.value.trim(),
+        programContent: form.elements.programContent.value.trim(),
+        instructors: form.elements.instructors.value.trim(),
+        workloadHours: form.elements.workloadHours.value,
+        modality: form.elements.modality.value,
+        location: form.elements.location.value.trim(),
+        sessions,
+        notifyEnrolled,
+      }, session.token);
+      await reloadAdminCourses(session.token, notifyEnrolled ? 'Curso atualizado e notificações enfileiradas.' : 'Curso atualizado com sucesso.');
+    } catch (error) {
+      if (submitButton) submitButton.disabled = false;
+      setStatus(error.message || 'Não foi possível atualizar o curso.', 'error');
     }
   }
 
@@ -502,19 +805,69 @@
 
     const courseId = button.dataset.courseId;
     const courseTitle = button.dataset.courseTitle || 'este curso';
-    const confirmed = window.confirm(`Deseja excluir o curso "${courseTitle}"? Essa ação remove o curso e as inscricoes vinculadas.`);
+    const confirmed = window.confirm(`Deseja remover o curso "${courseTitle}" da listagem pública? O histórico de inscrições será preservado.`);
     if (!confirmed) return;
 
     button.disabled = true;
-    button.textContent = 'Excluindo...';
+    button.textContent = 'Removendo...';
 
     try {
       await callPortalAuthWithSession({ action: 'admin_delete_course', courseId }, session.token);
-      await reloadAdminCourses(session.token, `Curso "${courseTitle}" excluido com sucesso.`);
+      await reloadAdminCourses(session.token, `Curso "${courseTitle}" removido com sucesso.`);
     } catch (error) {
       button.disabled = false;
-      button.textContent = 'Excluir curso';
-      setStatus(error.message || 'Nao foi possivel excluir o curso.', 'error');
+      button.textContent = 'Remover curso';
+      setStatus(error.message || 'Não foi possível remover o curso.', 'error');
+    }
+  }
+
+  async function exportEnrollments(button) {
+    const session = getStoredSession();
+    if (!session?.token) {
+      window.location.href = 'login.html';
+      return;
+    }
+
+    const includeCancelled = Boolean(button.closest('.export-bar')?.querySelector('.export-include-cancelled')?.checked);
+    button.disabled = true;
+    button.textContent = 'Gerando .xlsx...';
+
+    try {
+      const response = await fetch(`${functionsBaseUrl}/portal-export`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(supabaseAnonKey ? { apikey: supabaseAnonKey } : {}),
+          'x-portal-session': session.token,
+        },
+        body: JSON.stringify({
+          action: 'admin_export_course_enrollments',
+          courseId: button.dataset.courseId,
+          includeCancelled,
+        }),
+      });
+
+      if (!response.ok) {
+        throw new Error(await response.text() || 'Não foi possível exportar os inscritos.');
+      }
+
+      const blob = await response.blob();
+      const disposition = response.headers.get('Content-Disposition') || '';
+      const fileMatch = disposition.match(/filename="([^"]+)"/i);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = fileMatch?.[1] || `APPE_Inscritos_${button.dataset.courseId}.xlsx`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      setStatus(`Planilha de "${button.dataset.courseTitle}" exportada com sucesso.`, 'success');
+    } catch (error) {
+      setStatus(error.message || 'Não foi possível exportar os inscritos.', 'error');
+    } finally {
+      button.disabled = false;
+      button.textContent = 'Exportar inscritos (.xlsx)';
     }
   }
 
@@ -527,7 +880,12 @@
 
     try {
       const sessionPayload = await callPortalAuthWithSession({ action: 'session' }, session.token);
-      setStoredSession({ token: session.token, expiresAt: sessionPayload.expiresAt, profile: sessionPayload.profile, isAdmin: sessionPayload.isAdmin });
+      setStoredSession({
+        token: session.token,
+        expiresAt: sessionPayload.expiresAt,
+        profile: sessionPayload.profile,
+        isAdmin: sessionPayload.isAdmin,
+      });
 
       if (!sessionPayload.isAdmin) {
         window.location.href = 'dashboard.html';
@@ -538,40 +896,117 @@
       renderCourses(payload.courses || []);
       setStatus('Painel administrativo carregado com sucesso.');
     } catch (error) {
-      if ((error.message || '').includes('administradores')) {
+      const message = String(error?.message || '');
+      if (message.includes('administradores')) {
         window.location.href = 'dashboard.html';
         return;
       }
 
-      clearStoredSession();
-      window.location.href = 'login.html';
+      if (/sess[aã]o\s+inv[aá]lida|nao autorizado|não autorizado/i.test(message)) {
+        clearStoredSession();
+        window.location.href = 'login.html';
+        return;
+      }
+
+      setStatus(message || 'Não foi possível carregar o painel administrativo agora.', 'error');
+      const coursesEl = document.getElementById('courses');
+      clearChildren(coursesEl);
+      const retryBtn = el('button', { type: 'button', className: 'btn', text: 'Tentar novamente' });
+      retryBtn.addEventListener('click', () => {
+        setStatus('Validando sessão administrativa...');
+        boot();
+      });
+      coursesEl.appendChild(el('div', { className: 'empty' }, [
+        el('p', { text: message || 'Erro ao carregar os cursos administrativos.' }),
+        retryBtn,
+      ]));
     }
   }
 
-  document.getElementById('courses').addEventListener('click', (event) => {
-    const button = event.target.closest('.remove-btn');
-    if (button) {
-      removeEnrollment(button);
+  document.getElementById('courses').addEventListener('click', async (event) => {
+    const addSession = event.target.closest('.add-edit-session');
+    if (addSession) {
+      const editorForm = addSession.closest('.course-edit-form');
+      editorForm.querySelector('.edit-sessions').appendChild(
+        buildEditSessionRow({ starts_at: '' }, null, editorForm.querySelectorAll('.edit-session').length),
+      );
+      return;
+    }
+
+    const removeSession = event.target.closest('.remove-edit-session');
+    if (removeSession) {
+      const rows = removeSession.closest('.course-edit-form').querySelectorAll('.edit-session');
+      if (rows.length > 1) removeSession.closest('.edit-session').remove();
+      return;
+    }
+
+    const removeBtn = event.target.closest('.remove-btn');
+    if (removeBtn) {
+      await removeEnrollment(removeBtn);
       return;
     }
 
     const toggleButton = event.target.closest('.toggle-btn');
     if (toggleButton && toggleButton.dataset.nextStatus) {
-      updateCourseStatus(toggleButton);
+      await updateCourseStatus(toggleButton);
       return;
     }
 
     const deleteCourseButton = event.target.closest('.delete-course-btn');
     if (deleteCourseButton) {
-      deleteCourse(deleteCourseButton);
+      await deleteCourse(deleteCourseButton);
+      return;
+    }
+
+    const addEnrollmentButton = event.target.closest('.add-enrollment-btn');
+    if (addEnrollmentButton) {
+      const matricula = window.prompt(`Matrícula do servidor a inscrever em "${addEnrollmentButton.dataset.courseTitle}" (formato 123456789/01):`)?.trim();
+      if (!matricula) return;
+      const session = getStoredSession();
+      if (!session?.token) {
+        window.location.href = 'login.html';
+        return;
+      }
+      try {
+        await callPortalAuthWithSession({ action: 'admin_add_enrollment', courseId: addEnrollmentButton.dataset.courseId, matricula }, session.token);
+        await reloadAdminCourses(session.token, 'Servidor inscrito; confirmação de e-mail enfileirada.');
+      } catch (error) {
+        setStatus(error.message || 'Não foi possível inscrever o servidor.', 'error');
+      }
+      return;
+    }
+
+    const exportButton = event.target.closest('.export-enrollments-btn');
+    if (exportButton) {
+      await exportEnrollments(exportButton);
     }
   });
 
   document.getElementById('courses').addEventListener('submit', (event) => {
-    const form = event.target.closest('.capacity-form');
+    const form = event.target.closest('.capacity-form, .course-edit-form');
     if (!form) return;
     event.preventDefault();
-    updateCourseCapacity(form);
+    if (form.matches('.course-edit-form')) updateCourse(form);
+    else updateCourseCapacity(form);
+  });
+
+  function addSessionFields() {
+    const number = document.querySelectorAll('.extra-session').length + 2;
+    const start = el('input', { type: 'datetime-local', required: true, attrs: { name: 'session-start', class: 'session-start' } });
+    const end = el('input', { type: 'datetime-local', required: true, attrs: { name: 'session-end', class: 'session-end' } });
+    const location = el('input', { type: 'text', placeholder: 'Local opcional', attrs: { name: 'session-location', class: 'session-location' } });
+    document.getElementById('extra-sessions').appendChild(el('fieldset', { className: 'extra-session' }, [
+      el('legend', { text: `Encontro ${number}` }),
+      el('label', { text: 'Início' }), start,
+      el('label', { text: 'Término' }), end,
+      el('label', { text: 'Local' }), location,
+      el('button', { type: 'button', className: 'toggle-btn remove-session', text: 'Remover encontro' }),
+    ]));
+  }
+
+  document.getElementById('add-session').addEventListener('click', addSessionFields);
+  document.getElementById('extra-sessions').addEventListener('click', (event) => {
+    if (event.target.closest('.remove-session')) event.target.closest('.extra-session').remove();
   });
 
   document.getElementById('course-form').addEventListener('submit', async (event) => {
@@ -583,24 +1018,42 @@
       return;
     }
 
+    const toRecifeIso = (value) => value ? new Date(`${value}:00-03:00`).toISOString() : '';
     const startsAtValue = document.getElementById('course-starts-at').value;
-    const startsAtIso = startsAtValue ? new Date(`${startsAtValue}:00-03:00`).toISOString() : '';
+    const sessions = [{
+      startsAt: toRecifeIso(startsAtValue),
+      endsAt: toRecifeIso(document.getElementById('course-ends-at').value),
+      location: document.getElementById('course-location').value.trim(),
+      sortOrder: 0,
+    }, ...[...document.querySelectorAll('.extra-session')].map((row, index) => ({
+      startsAt: toRecifeIso(row.querySelector('.session-start').value),
+      endsAt: toRecifeIso(row.querySelector('.session-end').value),
+      location: row.querySelector('.session-location').value.trim(),
+      sortOrder: index + 1,
+    }))];
+
     try {
       await callPortalAuthWithSession({
         action: 'admin_create_course',
         title: document.getElementById('course-title').value.trim(),
         description: document.getElementById('course-description').value.trim(),
+        objectiveGeneral: document.getElementById('course-objective').value.trim(),
+        programContent: document.getElementById('course-content').value.trim(),
+        workloadHours: document.getElementById('course-workload').value,
+        instructors: document.getElementById('course-instructor').value.trim(),
         instructorName: document.getElementById('course-instructor').value.trim(),
-        startsAt: startsAtIso,
+        startsAt: toRecifeIso(startsAtValue),
+        sessions,
         modality: document.getElementById('course-modality').value,
         capacityLimit: document.getElementById('course-capacity-limit').value,
-        location: document.getElementById('course-location').value.trim()
+        location: document.getElementById('course-location').value.trim(),
       }, session.token);
 
       event.target.reset();
+      clearChildren(document.getElementById('extra-sessions'));
       await reloadAdminCourses(session.token, 'Curso criado com sucesso.');
     } catch (error) {
-      setStatus(error.message || 'Nao foi possivel criar o curso.', 'error');
+      setStatus(error.message || 'Não foi possível criar o curso.', 'error');
     }
   });
 

@@ -3,3 +3,9 @@ verify_jwt = false
 
 [functions.portal-enroll]
 verify_jwt = false
+
+[functions.portal-courses]
+verify_jwt = false
+
+[functions.portal-export]
+verify_jwt = false
