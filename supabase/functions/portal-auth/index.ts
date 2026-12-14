@@ -468,7 +468,19 @@ async function loadEnrollments(userId: string) {
     .order("created_at", { ascending: false })
 
   if (error) throw error
-  return data ?? []
+  const rows = data ?? []
+  if (!rows.length) return []
+
+  const courseIds = [...new Set(rows.map((item) => item.course_id).filter(Boolean))]
+  const { data: activeCourses, error: coursesError } = await adminClient
+    .from("portal_courses")
+    .select("id")
+    .in("id", courseIds)
+    .is("archived_at", null)
+
+  if (coursesError) throw coursesError
+  const activeCourseIds = new Set((activeCourses ?? []).map((c) => c.id))
+  return rows.filter((item) => activeCourseIds.has(item.course_id))
 }
 
 async function loadCourses() {
@@ -599,6 +611,18 @@ async function removeCourseAsAdmin(courseId: string, actorUserId: string, reques
   })
   if (error) throw error
   if (!data) throw new Error("Curso não encontrado.")
+
+  const { error: cancelError } = await adminClient
+    .from("course_enrollments")
+    .update({
+      status: "cancelled_by_admin",
+      cancelled_at: new Date().toISOString(),
+      cancellation_reason: "Curso excluído pela administração.",
+    })
+    .eq("course_id", courseId)
+    .eq("status", "active")
+
+  if (cancelError) throw cancelError
 }
 
 async function createCourseAsAdmin(payload: {
@@ -632,6 +656,29 @@ async function createCourseAsAdmin(payload: {
 }
 
 async function updateCourseStatusAsAdmin(courseId: string, status: "aberto" | "encerrado") {
+  if (status === "aberto") {
+    const [courseResult, countResult] = await Promise.all([
+      adminClient
+        .from("portal_courses")
+        .select("id, capacity_limit")
+        .eq("id", courseId)
+        .single(),
+      adminClient
+        .from("course_enrollments")
+        .select("id", { count: "exact", head: true })
+        .eq("course_id", courseId)
+        .eq("status", "active"),
+    ])
+    if (courseResult.error) throw courseResult.error
+    if (countResult.error) throw countResult.error
+
+    const capacityLimit = courseResult.data?.capacity_limit
+    const activeCount = countResult.count ?? 0
+    if (capacityLimit !== null && capacityLimit !== undefined && activeCount >= Number(capacityLimit)) {
+      throw new Error("Capacidade máxima de vagas atingida. Aumente o limite de vagas antes de reabrir as inscrições.")
+    }
+  }
+
   const { data, error } = await adminClient
     .from("portal_courses")
     .update({ status })

@@ -64,7 +64,7 @@ test('AC-030/031: course publication validates syllabus; archive and edit notifi
   const admin = read('../admin.html')
   assert.match(migration, /portal_admin_archive_course/)
   assert.match(admin, /notifyEnrolled/)
-  assert.match(admin, /course-objective/)
+  assert.match(admin, /buildCourseSyllabusPayload/)
 })
 
 test('AC-032: protected XLSX export has text cells, formula guard, optional history, and audit @spec:AC-032', () => {

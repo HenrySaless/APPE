@@ -4,7 +4,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import {
+  buildCourseSyllabusPayload,
+  computeCourseAvailability,
+  extractTurmaNumber,
   filterCourses,
+  findEmentaCourseForTitle,
+  formatCourseTitleWithTurma,
+  getNextTurmaNumber,
+  matchRemoteCoursesForEmenta,
   normalizeSearchText,
   sortCoursesAlphabetically,
   stripTrailingDot,
@@ -83,4 +90,162 @@ test('Busca ignora acentos, maiúsculas/minúsculas e espaços extras', () => {
   const atencao = filterCourses(cursos, '  atencao  ');
   assert.equal(atencao.length, 1);
   assert.equal(atencao[0].nome, 'Procedimentos na Atenção à População LGBTI no Sistema Prisional');
+});
+
+test('matchRemoteCoursesForEmenta associa turmas por nome exato, sufixo de turma e aliases', () => {
+  const cursos = JSON.parse(readText('data/cursos.json'));
+  const remoteCourses = [
+    { id: '1', title: 'APH Tático - T1', status: 'encerrado', capacity_limit: 30, enrolled_count: 30 },
+    { id: '2', title: 'Fluxo de Presos TM', status: 'aberto', capacity_limit: 40, enrolled_count: 15 },
+    { id: '3', title: 'Pistola G22 e CAL12 - T1', status: 'aberto', capacity_limit: 20, enrolled_count: 5 },
+    { id: '4', title: 'Combate em Ambiente Confinado (CQB) - T2', status: 'aberto', capacity_limit: 24, enrolled_count: 10 },
+    { id: '5', title: 'Conselho Disciplinar - Turma 2', status: 'aberto', capacity_limit: 50, enrolled_count: 20 },
+  ];
+
+  const aph = cursos.find((c) => c.id === 'atendimento-pre-hospitalar-tatico-aph-tatico');
+  assert.deepEqual(matchRemoteCoursesForEmenta(aph, remoteCourses).map((r) => r.id), ['1']);
+
+  const fluxo = cursos.find((c) => c.id === 'fluxo-dos-presos-com-transtorno-mental');
+  assert.deepEqual(matchRemoteCoursesForEmenta(fluxo, remoteCourses).map((r) => r.id), ['2']);
+
+  const glock = cursos.find((c) => c.id === 'pistola-glock-g22');
+  assert.deepEqual(matchRemoteCoursesForEmenta(glock, remoteCourses).map((r) => r.id), ['3']);
+
+  const cal12 = cursos.find((c) => c.id === 'operador-de-calibre-12-basico');
+  assert.deepEqual(matchRemoteCoursesForEmenta(cal12, remoteCourses).map((r) => r.id), ['3']);
+
+  const cqb = cursos.find((c) => c.id === 'combate-em-ambiente-confinado-cqb');
+  assert.deepEqual(matchRemoteCoursesForEmenta(cqb, remoteCourses).map((r) => r.id), ['4']);
+
+  const conselho = cursos.find((c) => c.id === 'conselho-disciplinar');
+  assert.deepEqual(matchRemoteCoursesForEmenta(conselho, remoteCourses).map((r) => r.id), ['5']);
+});
+
+test('computeCourseAvailability calcula turmas abertas e vagas restantes corretamente', () => {
+  const openAvail = computeCourseAvailability([
+    { id: 'a', title: 'Turma 1', slug: 'turma-1', status: 'aberto', capacity_limit: 30, enrolled_count: 12 },
+  ]);
+  assert.equal(openAvail.hasOpenCourse, true);
+  assert.equal(openAvail.openTurmas.length, 1);
+  assert.equal(openAvail.openTurmas[0].remainingSeats, 18);
+  assert.equal(openAvail.totalRemainingSeats, 18);
+
+  const fullAvail = computeCourseAvailability([
+    { id: 'b', title: 'Turma Lotada', slug: 'turma-lotada', status: 'aberto', capacity_limit: 20, enrolled_count: 20 },
+  ]);
+  assert.equal(fullAvail.hasOpenCourse, false);
+  assert.equal(fullAvail.openTurmas.length, 0);
+
+  const closedAvail = computeCourseAvailability([
+    { id: 'c', title: 'Turma Encerrada', slug: 'turma-encerrada', status: 'encerrado', capacity_limit: 30, enrolled_count: 10 },
+  ]);
+  assert.equal(closedAvail.hasOpenCourse, false);
+  assert.equal(closedAvail.openTurmas.length, 0);
+
+  const mixedAvail = computeCourseAvailability([
+    { id: 'c1', title: 'Turma 1', slug: 't1', status: 'encerrado', capacity_limit: 30, enrolled_count: 30 },
+    { id: 'c2', title: 'Turma 2', slug: 't2', status: 'aberto', capacity_limit: 25, enrolled_count: 10 },
+  ]);
+  assert.equal(mixedAvail.hasOpenCourse, true);
+  assert.equal(mixedAvail.openTurmas.length, 1);
+  assert.equal(mixedAvail.openTurmas[0].id, 'c2');
+  assert.equal(mixedAvail.openTurmas[0].remainingSeats, 15);
+});
+
+test('buildCourseSyllabusPayload gera descrição, objetivo geral e conteúdo programático a partir da ementa', () => {
+  const cursos = JSON.parse(readText('data/cursos.json'));
+  for (const curso of cursos) {
+    const payload = buildCourseSyllabusPayload(curso);
+    assert.equal(payload.title, curso.nome);
+    assert.equal(payload.description, curso.ementa);
+    assert.equal(payload.summary, curso.ementa);
+    assert.equal(payload.objectiveGeneral, curso.objetivoGeral);
+    assert.ok(payload.programContent.includes('• '));
+  }
+});
+
+test('findEmentaCourseForTitle resolve nomes exatos, legados e retorna null para desconhecidos', () => {
+  const cursos = JSON.parse(readText('data/cursos.json'));
+  assert.equal(findEmentaCourseForTitle('Direitos Humanos', cursos)?.id, 'direitos-humanos');
+  assert.equal(
+    findEmentaCourseForTitle('APH Tático - T1', cursos)?.id,
+    'atendimento-pre-hospitalar-tatico-aph-tatico',
+  );
+  assert.equal(
+    findEmentaCourseForTitle('Fluxo de Presos TM', cursos)?.id,
+    'fluxo-dos-presos-com-transtorno-mental',
+  );
+  assert.equal(findEmentaCourseForTitle('Curso Inexistente XYZ', cursos), null);
+});
+
+test('admin.html restringe nome do curso às opções da ementa, exige número da turma e remove campos manuais', () => {
+  const adminHtml = readText('admin.html');
+  assert.match(adminHtml, /<select id="course-title" name="title"/);
+  assert.match(adminHtml, /<input id="course-turma" name="turmaNumber" type="number"[^>]*required/);
+  assert.match(adminHtml, /data\/cursos\.json/);
+  assert.match(adminHtml, /buildCourseSyllabusPayload/);
+  assert.match(adminHtml, /formatCourseTitleWithTurma/);
+  assert.equal(/id="course-description"/.test(adminHtml), false);
+  assert.equal(/id="course-objective"/.test(adminHtml), false);
+  assert.equal(/id="course-content"/.test(adminHtml), false);
+  assert.equal(/id="course-ementa-preview"/.test(adminHtml), false);
+  assert.equal(/name="summary"/.test(adminHtml), false);
+});
+
+test('formatCourseTitleWithTurma e extractTurmaNumber preservam correspondência com a ementa', () => {
+  const cursos = JSON.parse(readText('data/cursos.json'));
+  const tituloTurma = formatCourseTitleWithTurma('ALINHAMENTO TÉCNICO PRISIONAL', 2);
+  assert.equal(tituloTurma, 'ALINHAMENTO TÉCNICO PRISIONAL - Turma 2');
+  assert.equal(extractTurmaNumber(tituloTurma), '2');
+  assert.equal(extractTurmaNumber('APH Tático - T3'), '3');
+  assert.equal(extractTurmaNumber('Direitos Humanos'), '');
+  assert.throws(() => formatCourseTitleWithTurma('Direitos Humanos', 0));
+  assert.throws(() => formatCourseTitleWithTurma('Direitos Humanos', ''));
+
+  const matched = findEmentaCourseForTitle(tituloTurma, cursos);
+  assert.equal(matched?.id, 'alinhamento-tecnico-prisional');
+});
+
+test('index.html redireciona clique no título do curso para ementas.html e oculta descrição longa', () => {
+  const indexHtml = readText('index.html');
+  assert.match(indexHtml, /findEmentaCourseForTitle/);
+  assert.match(indexHtml, /ementas\.html#/);
+  assert.equal(/course\.description\s*\)/.test(indexHtml), false);
+});
+
+test('getNextTurmaNumber calcula automaticamente a próxima turma por curso', () => {
+  const cursos = JSON.parse(readText('data/cursos.json'));
+  const direitos = cursos.find((c) => c.id === 'direitos-humanos');
+  const alinhamento = cursos.find((c) => c.id === 'alinhamento-tecnico-prisional');
+
+  assert.equal(getNextTurmaNumber(direitos, []), 1);
+  assert.equal(
+    getNextTurmaNumber(direitos, [{ title: 'ALINHAMENTO TÉCNICO PRISIONAL - Turma 1' }]),
+    1,
+  );
+  assert.equal(
+    getNextTurmaNumber(alinhamento, [{ title: 'ALINHAMENTO TÉCNICO PRISIONAL - Turma 1' }]),
+    2,
+  );
+  assert.equal(
+    getNextTurmaNumber(alinhamento, [
+      { title: 'ALINHAMENTO TÉCNICO PRISIONAL - Turma 1' },
+      { title: 'ALINHAMENTO TÉCNICO PRISIONAL - Turma 2' },
+    ]),
+    3,
+  );
+});
+
+test('admin.html automatiza número da turma e desabilita reabertura quando vagas atingem o limite', () => {
+  const adminHtml = readText('admin.html');
+  assert.match(adminHtml, /getNextTurmaNumber/);
+  assert.match(adminHtml, /syncAutoTurmaNumber/);
+  assert.match(adminHtml, /isReopenDisabled/);
+});
+
+test('portal-auth cancela inscrições ao excluir curso, oculta arquivados no dashboard e bloqueia reabertura lotada', () => {
+  const portalAuth = readText('supabase/functions/portal-auth/index.ts');
+  assert.match(portalAuth, /removeCourseAsAdmin[\s\S]*cancelled_by_admin/);
+  assert.match(portalAuth, /loadEnrollments[\s\S]*\.is\(["']archived_at["'],\s*null\)/);
+  assert.match(portalAuth, /updateCourseStatusAsAdmin[\s\S]*Capacidade máxima de vagas atingida/);
 });

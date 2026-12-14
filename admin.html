@@ -125,6 +125,10 @@
     font-weight: 700;
     cursor: pointer;
   }
+  .toggle-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
   .danger-btn {
     border: 1px solid rgba(192,41,42,0.18);
     background: rgba(192,41,42,0.08);
@@ -268,27 +272,20 @@
     <div class="admin-grid">
       <section class="admin-panel">
         <h2>Novo curso</h2>
-        <p>Crie um curso novo com descrição, ementa, instrutor, encontros e modalidade. Cursos novos já nascem com inscrições abertas.</p>
+        <p>Crie um curso novo escolhendo um curso disponível na ementa. Resumo, objetivo geral e conteúdo programático são preenchidos automaticamente.</p>
 
         <form id="course-form">
           <div class="field">
             <label for="course-title">Nome do curso</label>
-            <input id="course-title" name="title" type="text" required>
+            <select id="course-title" name="title" required disabled>
+              <option value="">Carregando cursos da ementa...</option>
+            </select>
           </div>
 
           <div class="field">
-            <label for="course-description">Resumo / Descrição</label>
-            <textarea id="course-description" name="description" required></textarea>
-          </div>
-
-          <div class="field">
-            <label for="course-objective">Objetivo geral</label>
-            <textarea id="course-objective" name="objectiveGeneral" required></textarea>
-          </div>
-
-          <div class="field">
-            <label for="course-content">Conteúdo programático</label>
-            <textarea id="course-content" name="programContent" required></textarea>
+            <label for="course-turma">Número da turma</label>
+            <input id="course-turma" name="turmaNumber" type="number" min="1" step="1" placeholder="Ex.: 1" required>
+            <span class="helper">Identifica a turma do curso (ex.: Turma 1, Turma 2) quando houver turmas simultâneas.</span>
           </div>
 
           <div class="field">
@@ -350,6 +347,56 @@
   import { getStoredSession, setStoredSession, clearStoredSession } from "./lib/portal-session.js";
   import { clearChildren, el } from "./lib/dom.js";
   import { formatRecifeDateTime } from "./lib/date-utils.js";
+  import {
+    buildCourseSyllabusPayload,
+    extractTurmaNumber,
+    findEmentaCourseForTitle,
+    formatCourseTitleWithTurma,
+    getNextTurmaNumber,
+    sortCoursesAlphabetically,
+    stripTrailingDot,
+  } from "./lib/ementas.js";
+
+  let ementaCourses = [];
+  let adminCourses = [];
+
+  function syncAutoTurmaNumber() {
+    const titleSelect = document.getElementById('course-title');
+    const turmaInput = document.getElementById('course-turma');
+    if (!titleSelect || !turmaInput) return;
+    const selectedEmenta = ementaCourses.find((item) => item.id === titleSelect.value);
+    turmaInput.value = selectedEmenta ? String(getNextTurmaNumber(selectedEmenta, adminCourses)) : '';
+  }
+
+  function populateCourseTitleSelect(selectElement, selectedCourseId = '') {
+    clearChildren(selectElement);
+    selectElement.appendChild(el('option', { value: '', text: 'Selecione um curso da ementa...' }));
+    for (const item of ementaCourses) {
+      selectElement.appendChild(
+        el('option', { value: item.id, text: stripTrailingDot(item.nome) }),
+      );
+    }
+    selectElement.value = selectedCourseId || '';
+    selectElement.disabled = ementaCourses.length === 0;
+  }
+
+  async function loadEmentaCatalog() {
+    const titleSelect = document.getElementById('course-title');
+    try {
+      const response = await fetch('data/cursos.json', { cache: 'no-cache' });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const raw = await response.json();
+      if (!Array.isArray(raw) || raw.length === 0) throw new Error('Catálogo vazio');
+      ementaCourses = sortCoursesAlphabetically(raw);
+      populateCourseTitleSelect(titleSelect);
+    } catch {
+      ementaCourses = [];
+      clearChildren(titleSelect);
+      titleSelect.appendChild(el('option', { value: '', text: 'Erro ao carregar cursos da ementa' }));
+      titleSelect.disabled = true;
+      setStatus('Não foi possível carregar o catálogo de ementas.', 'error');
+    }
+  }
 
   function setStatus(message, type) {
     const element = document.getElementById('status');
@@ -474,6 +521,20 @@
     ]);
     modalitySelect.value = course.modality || 'online';
 
+    const matchedEmenta = findEmentaCourseForTitle(course.title, ementaCourses);
+    const titleSelect = el('select', { name: 'title', required: true });
+    populateCourseTitleSelect(titleSelect, matchedEmenta?.id || '');
+
+    const titleLabelChildren = ['Título do curso (ementa)', titleSelect];
+    if (!matchedEmenta) {
+      titleLabelChildren.push(
+        el('span', {
+          className: 'helper',
+          text: `Curso legado ("${course.title}"): selecione um curso da ementa para atualizar.`,
+        }),
+      );
+    }
+
     const editForm = el('form', {
       className: 'course-edit-form',
       dataset: {
@@ -482,10 +543,19 @@
         activeCount: String(enrolledCount),
       },
     }, [
-      el('label', {}, ['Título do curso', el('input', { type: 'text', name: 'title', value: course.title || '', required: true })]),
-      el('label', {}, ['Resumo / Descrição', el('textarea', { name: 'summary', value: course.summary || course.description || '', required: true })]),
-      el('label', {}, ['Objetivo geral', el('textarea', { name: 'objectiveGeneral', value: course.objective_general || '', required: true })]),
-      el('label', {}, ['Conteúdo programático', el('textarea', { name: 'programContent', value: course.program_content || '', required: true })]),
+      el('label', {}, titleLabelChildren),
+      el('label', {}, [
+        'Número da turma',
+        el('input', {
+          type: 'number',
+          name: 'turmaNumber',
+          min: '1',
+          step: '1',
+          value: extractTurmaNumber(course.title),
+          placeholder: 'Ex.: 1',
+          required: true,
+        }),
+      ]),
       el('label', {}, ['Instrutor(es)', el('input', { type: 'text', name: 'instructors', value: course.instructors || course.instructor_name || '', required: true })]),
       el('label', {}, ['Carga horária (horas)', el('input', { type: 'number', name: 'workloadHours', min: '1', step: '1', value: course.workload_hours ?? '', required: true })]),
       el('label', {}, ['Modalidade', modalitySelect]),
@@ -510,22 +580,30 @@
   }
 
   function renderCourses(courses) {
+    adminCourses = Array.isArray(courses) ? courses : [];
+    syncAutoTurmaNumber();
     const container = document.getElementById('courses');
     clearChildren(container);
 
-    if (!courses.length) {
+    if (!adminCourses.length) {
       container.appendChild(el('p', { className: 'empty', text: 'Nenhum curso cadastrado até o momento.' }));
       return;
     }
 
-    for (const course of courses) {
+    for (const course of adminCourses) {
       const enrolledCount = (course.inscritos || []).length;
       const limitText = course.capacity_limit ?? 'Não definido';
+      const isFull = course.capacity_limit !== null && course.capacity_limit !== undefined && enrolledCount >= Number(course.capacity_limit);
+      const isReopenDisabled = course.status === 'encerrado' && isFull;
 
       const toggleButton = el('button', {
         type: 'button',
         className: 'toggle-btn',
         text: course.status === 'encerrado' ? 'Reabrir vagas' : 'Encerrar vagas',
+        disabled: isReopenDisabled,
+        title: isReopenDisabled
+          ? 'Limite máximo de vagas atingido. Aumente o limite de vagas para reabrir.'
+          : '',
         dataset: {
           courseId: course.id,
           courseTitle: course.title,
@@ -767,6 +845,23 @@
       return;
     }
 
+    const selectedEmenta = ementaCourses.find((item) => item.id === form.elements.title.value);
+    if (!selectedEmenta) {
+      setStatus('Selecione um curso válido da ementa.', 'error');
+      form.elements.title?.focus();
+      return;
+    }
+
+    const turmaNumber = Number.parseInt(String(form.elements.turmaNumber?.value ?? '').trim(), 10);
+    if (!Number.isInteger(turmaNumber) || turmaNumber < 1) {
+      setStatus('Informe um número de turma válido (maior ou igual a 1).', 'error');
+      form.elements.turmaNumber?.focus();
+      return;
+    }
+
+    const syllabus = buildCourseSyllabusPayload(selectedEmenta);
+    const formattedTitle = formatCourseTitleWithTurma(syllabus.title, turmaNumber);
+
     if (notifyEnrolled && !window.confirm(`Prévia: serão enviados e-mails para ${activeCount} inscrito(s) ativo(s) de "${form.dataset.courseTitle}". Confirmar?`)) {
       return;
     }
@@ -778,10 +873,10 @@
       await callPortalAuthWithSession({
         action: 'admin_update_course',
         courseId: form.dataset.courseId,
-        title: form.elements.title.value.trim(),
-        summary: form.elements.summary.value.trim(),
-        objectiveGeneral: form.elements.objectiveGeneral.value.trim(),
-        programContent: form.elements.programContent.value.trim(),
+        title: formattedTitle,
+        summary: syllabus.summary,
+        objectiveGeneral: syllabus.objectiveGeneral,
+        programContent: syllabus.programContent,
         instructors: form.elements.instructors.value.trim(),
         workloadHours: form.elements.workloadHours.value,
         modality: form.elements.modality.value,
@@ -892,7 +987,10 @@
         return;
       }
 
-      const payload = await callPortalAuthWithSession({ action: 'admin_list_courses' }, session.token);
+      const [, payload] = await Promise.all([
+        loadEmentaCatalog(),
+        callPortalAuthWithSession({ action: 'admin_list_courses' }, session.token),
+      ]);
       renderCourses(payload.courses || []);
       setStatus('Painel administrativo carregado com sucesso.');
     } catch (error) {
@@ -1009,6 +1107,8 @@
     if (event.target.closest('.remove-session')) event.target.closest('.extra-session').remove();
   });
 
+  document.getElementById('course-title').addEventListener('change', syncAutoTurmaNumber);
+
   document.getElementById('course-form').addEventListener('submit', async (event) => {
     event.preventDefault();
 
@@ -1017,6 +1117,25 @@
       window.location.href = 'login.html';
       return;
     }
+
+    const selectedCourseId = document.getElementById('course-title').value;
+    const selectedEmenta = ementaCourses.find((item) => item.id === selectedCourseId);
+    if (!selectedEmenta) {
+      setStatus('Selecione um curso válido da ementa.', 'error');
+      document.getElementById('course-title').focus();
+      return;
+    }
+
+    const turmaInput = document.getElementById('course-turma');
+    const turmaNumber = Number.parseInt(String(turmaInput?.value ?? '').trim(), 10);
+    if (!Number.isInteger(turmaNumber) || turmaNumber < 1) {
+      setStatus('Informe um número de turma válido (maior ou igual a 1).', 'error');
+      turmaInput?.focus();
+      return;
+    }
+
+    const syllabus = buildCourseSyllabusPayload(selectedEmenta);
+    const formattedTitle = formatCourseTitleWithTurma(syllabus.title, turmaNumber);
 
     const toRecifeIso = (value) => value ? new Date(`${value}:00-03:00`).toISOString() : '';
     const startsAtValue = document.getElementById('course-starts-at').value;
@@ -1035,10 +1154,10 @@
     try {
       await callPortalAuthWithSession({
         action: 'admin_create_course',
-        title: document.getElementById('course-title').value.trim(),
-        description: document.getElementById('course-description').value.trim(),
-        objectiveGeneral: document.getElementById('course-objective').value.trim(),
-        programContent: document.getElementById('course-content').value.trim(),
+        title: formattedTitle,
+        description: syllabus.description,
+        objectiveGeneral: syllabus.objectiveGeneral,
+        programContent: syllabus.programContent,
         workloadHours: document.getElementById('course-workload').value,
         instructors: document.getElementById('course-instructor').value.trim(),
         instructorName: document.getElementById('course-instructor').value.trim(),

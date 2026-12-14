@@ -410,9 +410,11 @@ import {
   formatRecifeTime,
   getRecifeDateParts,
 } from "./lib/date-utils.js";
+import { findEmentaCourseForTitle } from "./lib/ementas.js";
 
 let ONLINE = [];
 let PRESENCIAL = [];
+let EMENTAS_CATALOG = [];
 let catalogUnavailable = false;
 
 const statusLabel = { encerrado: 'Vagas encerradas', aberto: 'Inscricoes abertas' };
@@ -444,9 +446,26 @@ function transformCourse(record) {
   };
 }
 
+async function loadEmentasCatalog() {
+  if (EMENTAS_CATALOG.length > 0) return;
+  try {
+    const response = await fetch('data/cursos.json', { cache: 'no-cache' });
+    if (!response.ok) return;
+    const raw = await response.json();
+    if (Array.isArray(raw)) {
+      EMENTAS_CATALOG = raw;
+    }
+  } catch {
+    // Mantem fallback seguro sem impedir a exibicao dos cursos
+  }
+}
+
 async function loadCoursesFromBackend() {
   try {
-    const payload = await callPortalFunction('portal-auth', { action: 'list_courses' });
+    const [, payload] = await Promise.all([
+      loadEmentasCatalog(),
+      callPortalFunction('portal-auth', { action: 'list_courses' }),
+    ]);
     const onlineCourses = [];
     const presencialCourses = [];
 
@@ -861,13 +880,6 @@ function renderCourses(page, filter) {
           ],
           `Vagas: ${capacityLabel}`
         ),
-        buildMetaRow(
-          [
-            { tag: 'path', attrs: { d: 'M2 8h12' } },
-            { tag: 'path', attrs: { d: 'M8 2v12' } },
-          ],
-          course.description
-        ),
       ];
 
       if (course.local) {
@@ -898,6 +910,11 @@ function renderCourses(page, filter) {
         enrollButton,
       ]);
 
+      const matchedEmenta = findEmentaCourseForTitle(course.title, EMENTAS_CATALOG);
+      const ementaHref = matchedEmenta
+        ? `ementas.html#${encodeURIComponent(matchedEmenta.id)}`
+        : 'ementas.html';
+
       const card = el('div', {
         className: `course-card ${cardClass}`,
         style: { animation: 'cardIn 0.4s ease both' },
@@ -909,7 +926,12 @@ function renderCourses(page, filter) {
             text: statusLabel[course.status] || course.status,
           }),
         ]),
-        el('a', { className: 'course-title', href: `curso.html?slug=${encodeURIComponent(course.slug || '')}`, text: course.title, attrs: { 'aria-label': `Detalhes do curso ${course.title}` } }),
+        el('a', {
+          className: 'course-title',
+          href: ementaHref,
+          text: course.title,
+          attrs: { 'aria-label': `Ver ementa do curso ${course.title}` },
+        }),
         el('div', { className: 'course-meta' }, metaRows),
         el('div', { className: 'course-footer' }, [footerActions]),
       ]);
