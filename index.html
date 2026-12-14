@@ -76,10 +76,11 @@
   .hero h1 { font-family: 'Playfair Display', serif; font-size: clamp(2.2rem,5vw,3.8rem); font-weight: 700; color: #fff; line-height: 1.12; margin-bottom: 1.25rem; animation: fadeUp 0.7s 0.2s ease both; }
   .hero h1 span { color: var(--gold-light); }
   .hero-sub { font-size: 1.1rem; font-weight: 300; color: rgba(255,255,255,0.62); line-height: 1.7; max-width: 580px; margin: 0 auto 2.5rem; animation: fadeUp 0.7s 0.3s ease both; }
-  .hero-actions { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; animation: fadeUp 0.7s 0.4s ease both; }
+  .hero-actions { display: flex; gap: 14px; justify-content: center; align-items: center; flex-wrap: wrap; animation: fadeUp 0.7s 0.4s ease both; }
+  #hero-auth-actions { display: inline-flex; align-items: center; }
   .btn-primary { background: var(--red); color: #fff; font-weight: 600; font-size: 14px; padding: 14px 32px; border-radius: 10px; border: none; cursor: pointer; text-decoration: none; transition: all 0.25s; display: inline-flex; align-items: center; gap: 8px; }
   .btn-primary:hover { background: var(--red-light); transform: translateY(-2px); box-shadow: 0 12px 32px rgba(192,41,42,0.35); }
-  .btn-secondary { background: transparent; color: rgba(255,255,255,0.8); font-weight: 500; font-size: 14px; padding: 14px 32px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.2); cursor: pointer; text-decoration: none; transition: all 0.25s; }
+  .btn-secondary { background: transparent; color: rgba(255,255,255,0.8); font-weight: 500; font-size: 14px; padding: 14px 32px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.2); cursor: pointer; text-decoration: none; transition: all 0.25s; display: inline-flex; align-items: center; gap: 8px; }
   .btn-secondary:hover { border-color: var(--gold-light); color: var(--gold-light); transform: translateY(-2px); }
   .hero-stats { display: flex; gap: 3rem; justify-content: center; margin-top: 5rem; padding-top: 3rem; border-top: 1px solid rgba(255,255,255,0.08); animation: fadeUp 0.7s 0.5s ease both; }
   .stat { text-align: center; }
@@ -279,7 +280,7 @@
     <h1>Academia de Polícia Penal<br>de <span>Pernambuco</span></h1>
     <p class="hero-sub">Formação contínua e capacitação profissional para os servidores da Polícia Penal do Estado de Pernambuco.</p>
     <div class="hero-actions">
-      <a href="#cursos" class="btn-primary">Ver Cursos Online →</a>
+      <a href="#cursos" class="btn-primary">Ver cursos</a>
       <div id="hero-auth-actions"><a href="login.html" class="btn-secondary">Fazer login para se inscrever</a></div>
     </div>
     <div class="hero-stats">
