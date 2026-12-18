@@ -20,15 +20,28 @@ Deno.serve(async (req) => {
       const reason = String(payload.reason || "Sua inscrição foi atualizada no portal APPE.")
       const isConfirmation = message.event_type === "enrollment_confirmation" || message.event_type === "admin_enrollment_added"
       const isCourseUpdate = message.event_type === "course_updated"
-      const html = `<p>Olá, ${escapeHtml(message.recipient_name)}.</p><p>${isConfirmation ? "Sua inscrição foi confirmada" : escapeHtml(reason)}.</p><p><strong>${escapeHtml(title)}</strong></p>${payload.courseDate ? `<p>Encontro: ${escapeHtml(payload.courseDate)}</p>` : ""}${payload.calendarUrl ? `<p><a href="${escapeHtml(payload.calendarUrl)}">Adicionar ao Google Agenda</a></p>` : ""}<p>Academia de Polícia Penal de Pernambuco</p>`
+      const isReminder = message.event_type === "course_reminder_24h"
+      const bodyLead = isConfirmation
+        ? "Sua inscrição foi confirmada"
+        : isReminder
+          ? "Lembrete: seu curso começa em breve (em cerca de 24 horas)"
+          : escapeHtml(reason)
+      const subjectPrefix = isConfirmation
+        ? "Confirmação de inscrição"
+        : isReminder
+          ? "Lembrete de curso amanhã"
+          : isCourseUpdate
+            ? "Atualização de curso"
+            : "Atualização de inscrição"
+      const html = `<p>Olá, ${escapeHtml(message.recipient_name)}.</p><p>${bodyLead}.</p><p><strong>${escapeHtml(title)}</strong></p>${payload.courseDate ? `<p>Encontro: ${escapeHtml(payload.courseDate)}</p>` : ""}${payload.location ? `<p>Local: ${escapeHtml(payload.location)}</p>` : ""}${payload.calendarUrl ? `<p><a href="${escapeHtml(payload.calendarUrl)}">Adicionar ao Google Agenda</a></p>` : ""}<p>Academia de Polícia Penal de Pernambuco</p>`
       let sentOk = false
       let sendError = ""
       try {
         const result = await sendTransactionalEmail({
           to: [{ email: message.recipient_email, name: message.recipient_name }],
-          subject: `${isConfirmation ? "Confirmação de inscrição" : isCourseUpdate ? "Atualização de curso" : "Atualização de inscrição"} - ${title}`,
+          subject: `${subjectPrefix} - ${title}`,
           html,
-          text: `${isConfirmation ? "Sua inscrição foi confirmada." : reason}\n\n${title}`,
+          text: `${isConfirmation ? "Sua inscrição foi confirmada." : isReminder ? "Lembrete: seu curso começa em cerca de 24 horas." : reason}\n\n${title}`,
           tags: ["portal-notification", message.event_type],
         })
         sentOk = result.delivered === true

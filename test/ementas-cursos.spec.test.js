@@ -309,3 +309,52 @@ test('portal-auth protege criação de ementa e concessão/revogação de admins
   assert.match(portalAuth, /admin_add_enrollment[\s\S]*P0001/);
   assert.match(readText('admin.html'), /isAddEnrollmentDisabled/);
 });
+
+test('Abas de ano separam 2027 (principal) e 2026 (histórico) corretamente', async () => {
+  const {
+    DEFAULT_ACTIVE_YEAR,
+    filterCoursesByMonthAndYear,
+    getAvailableCourseYears,
+  } = await import('../lib/date-utils.js');
+
+  assert.equal(DEFAULT_ACTIVE_YEAR, 2027);
+
+  const sample = [
+    { id: 'c2026', startsAt: '2026-05-10T11:00:00Z', month: 'maio', year: 2026 },
+    { id: 'c2027a', startsAt: '2027-02-15T11:00:00Z', month: 'fevereiro', year: 2027 },
+    { id: 'c2027b', startsAt: '2027-08-20T11:00:00Z', month: 'agosto', year: 2027 },
+    { id: 'c2028', startsAt: '2028-03-01T11:00:00Z', month: 'marco', year: 2028 },
+  ];
+
+  assert.deepEqual(getAvailableCourseYears(sample), [2028, 2027, 2026]);
+  assert.deepEqual(getAvailableCourseYears([]), [2027, 2026]);
+
+  assert.deepEqual(filterCoursesByMonthAndYear(sample, 'todos', 2027).map((c) => c.id), ['c2027a', 'c2027b']);
+  assert.deepEqual(filterCoursesByMonthAndYear(sample, 'todos', 2026).map((c) => c.id), ['c2026']);
+  assert.deepEqual(filterCoursesByMonthAndYear(sample, 'fevereiro', 2027).map((c) => c.id), ['c2027a']);
+  assert.deepEqual(filterCoursesByMonthAndYear(sample, 'junho', 2027).map((c) => c.id), ['c2027b']);
+
+  const indexHtml = readText('index.html');
+  assert.match(indexHtml, /id="year-tabs"/);
+  assert.match(indexHtml, /DEFAULT_ACTIVE_YEAR/);
+  assert.match(indexHtml, /getAvailableCourseYears/);
+});
+
+test('Onda 1: automações pg_cron, lembrete 24h e workflow CI/CD estão configurados', () => {
+  const migration = readText('supabase/migrations/20261218100000_automate_course_lifecycle_cron.sql');
+  const notif = readText('supabase/functions/portal-notifications/index.ts');
+  const workflow = readText('.github/workflows/ci-deploy.yml');
+
+  assert.match(migration, /portal_auto_close_started_courses/);
+  assert.match(migration, /portal_enqueue_upcoming_reminders/);
+  assert.match(migration, /revoke all on function public\.portal_auto_close_started_courses/i);
+  assert.match(migration, /revoke all on function public\.portal_enqueue_upcoming_reminders/i);
+  assert.match(migration, /appe-auto-close-started-courses/);
+  assert.match(migration, /appe-enqueue-course-reminders/);
+
+  assert.match(notif, /course_reminder_24h/);
+  assert.match(notif, /Lembrete de curso amanhã/);
+
+  assert.match(workflow, /node --test test\/\*\.test\.js/);
+  assert.match(workflow, /supabase functions deploy portal-auth/);
+});
