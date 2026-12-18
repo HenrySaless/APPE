@@ -310,34 +310,48 @@ test('portal-auth protege criação de ementa e concessão/revogação de admins
   assert.match(readText('admin.html'), /isAddEnrollmentDisabled/);
 });
 
-test('Abas de ano separam 2027 (principal) e 2026 (histórico) corretamente', async () => {
+test('Abas de ano e meses exibem apenas meses com cursos (ou Janeiro quando vazio) para todos os 12 meses', async () => {
   const {
     DEFAULT_ACTIVE_YEAR,
+    MONTH_LABELS,
     filterCoursesByMonthAndYear,
     getAvailableCourseYears,
+    getVisibleCourseMonths,
   } = await import('../lib/date-utils.js');
 
   assert.equal(DEFAULT_ACTIVE_YEAR, 2027);
+  assert.equal(Object.keys(MONTH_LABELS).length, 12);
+  assert.equal(MONTH_LABELS.dezembro, 'Dezembro');
 
   const sample = [
-    { id: 'c2026', startsAt: '2026-05-10T11:00:00Z', month: 'maio', year: 2026 },
-    { id: 'c2027a', startsAt: '2027-02-15T11:00:00Z', month: 'fevereiro', year: 2027 },
-    { id: 'c2027b', startsAt: '2027-08-20T11:00:00Z', month: 'agosto', year: 2027 },
-    { id: 'c2028', startsAt: '2028-03-01T11:00:00Z', month: 'marco', year: 2028 },
+    { id: 'c2026', startsAt: '2026-05-10T11:00:00Z', month: 'maio', year: 2026, status: 'encerrado' },
+    { id: 'c2027a', startsAt: '2027-02-15T11:00:00Z', month: 'fevereiro', year: 2027, status: 'aberto' },
+    { id: 'c2027b', startsAt: '2027-08-20T11:00:00Z', month: 'agosto', year: 2027, status: 'encerrado' },
+    { id: 'c2027c', startsAt: '2027-11-05T11:00:00Z', month: 'novembro', year: 2027, status: 'aberto' },
+    { id: 'c2028', startsAt: '2028-03-01T11:00:00Z', month: 'marco', year: 2028, status: 'aberto' },
   ];
 
   assert.deepEqual(getAvailableCourseYears(sample), [2028, 2027, 2026]);
   assert.deepEqual(getAvailableCourseYears([]), [2027, 2026]);
 
-  assert.deepEqual(filterCoursesByMonthAndYear(sample, 'todos', 2027).map((c) => c.id), ['c2027a', 'c2027b']);
+  assert.deepEqual(filterCoursesByMonthAndYear(sample, 'todos', 2027).map((c) => c.id), ['c2027a', 'c2027b', 'c2027c']);
   assert.deepEqual(filterCoursesByMonthAndYear(sample, 'todos', 2026).map((c) => c.id), ['c2026']);
   assert.deepEqual(filterCoursesByMonthAndYear(sample, 'fevereiro', 2027).map((c) => c.id), ['c2027a']);
-  assert.deepEqual(filterCoursesByMonthAndYear(sample, 'junho', 2027).map((c) => c.id), ['c2027b']);
+  assert.deepEqual(filterCoursesByMonthAndYear(sample, 'agosto', 2027).map((c) => c.id), ['c2027b']);
+  assert.deepEqual(filterCoursesByMonthAndYear(sample, 'novembro', 2027).map((c) => c.id), ['c2027c']);
+  assert.deepEqual(filterCoursesByMonthAndYear(sample, 'junho', 2027), []);
+
+  assert.deepEqual(getVisibleCourseMonths([], 2027), ['janeiro']);
+  assert.deepEqual(getVisibleCourseMonths([{ id: 'c2027feb', startsAt: '2027-02-10T11:00:00Z' }], 2027), ['fevereiro']);
+  assert.deepEqual(getVisibleCourseMonths(sample, 2027), ['fevereiro', 'agosto', 'novembro']);
 
   const indexHtml = readText('index.html');
   assert.match(indexHtml, /id="year-tabs"/);
   assert.match(indexHtml, /DEFAULT_ACTIVE_YEAR/);
   assert.match(indexHtml, /getAvailableCourseYears/);
+  assert.match(indexHtml, /getVisibleCourseMonths/);
+  assert.match(indexHtml, /MONTH_LABELS/);
+  assert.equal(/Jun\+/.test(indexHtml), false);
 });
 
 test('Onda 1: automações pg_cron, lembrete 24h e workflow CI/CD estão configurados', () => {
@@ -407,6 +421,8 @@ test('Onda 4: painel admin possui KPIs, abas laterais, busca/filtros de turmas e
   assert.match(adminHtml, /id="dynamic-ementas-list"/);
   assert.match(adminHtml, /admin_update_ementa/);
   assert.match(adminHtml, /admin_delete_ementa/);
+  assert.equal(/Fila de e-mails/.test(adminHtml), false);
+  assert.equal(/E-mails com falha/.test(adminHtml), false);
 });
 
 test('Detecção de conflito de horário e duplicidade de curso bloqueia com motivo claro', async () => {
@@ -461,43 +477,28 @@ test('Detecção de conflito de horário e duplicidade de curso bloqueia com mot
   assert.match(indexHtml, /detectEnrollmentConflict/);
 });
 
-test('Calendário .ics universal e PWA (manifest.json + sw.js) estão configurados corretamente', async () => {
-  const { buildCourseIcsContent, slugifyIcsFilename } = await import('../lib/calendar-ics.js');
-
-  const ics = buildCourseIcsContent({
-    id: 'abc-123',
-    title: 'Pistola Glock G22 - T1',
-    modality: 'presencial',
-    location: 'Estande APPE, Itaquitinga',
-    startsAt: '2027-05-15T11:00:00Z',
-    endsAt: '2027-05-15T15:00:00Z',
-    meetingUrl: 'https://meet.google.com/abc-defg-hij',
-  }, new Date('2027-05-01T12:00:00Z'));
-
-  assert.match(ics, /BEGIN:VCALENDAR/);
-  assert.match(ics, /BEGIN:VEVENT/);
-  assert.match(ics, /DTSTART:20270515T110000Z/);
-  assert.match(ics, /DTEND:20270515T150000Z/);
-  assert.match(ics, /SUMMARY:APPE - Pistola Glock G22 - T1/);
-  assert.match(ics, /LOCATION:Estande APPE\\, Itaquitinga/);
-  assert.match(ics, /BEGIN:VALARM/);
-  assert.match(ics, /END:VCALENDAR/);
-  assert.equal(slugifyIcsFilename('Inteligência Prisional - T1'), 'inteligencia-prisional-t1.ics');
-
+test('Remoção de download .ics e botão Instalar aplicativo preservando atalho de tela inicial', () => {
   const manifest = JSON.parse(readText('manifest.json'));
   assert.equal(manifest.short_name, 'APPE');
   assert.equal(manifest.display, 'standalone');
   assert.ok(Array.isArray(manifest.icons) && manifest.icons.length >= 1);
 
-  const sw = readText('sw.js');
-  assert.match(sw, /self\.addEventListener\(["']fetch["']/);
-
   const dashboard = readText('dashboard.html');
   const indexHtml = readText('index.html');
-  assert.match(dashboard, /download-ics-btn/);
-  assert.match(dashboard, /downloadCourseIcs/);
+
+  assert.equal(/download-ics-btn/.test(dashboard), false);
+  assert.equal(/downloadCourseIcs/.test(dashboard), false);
+  assert.equal(/Baixar \.ics/.test(dashboard), false);
+  assert.equal(/registerAppePwa/.test(dashboard), false);
+
+  assert.equal(/downloadCourseIcs/.test(indexHtml), false);
+  assert.equal(/Baixar calendário \(\.ics\)/.test(indexHtml), false);
+  assert.equal(/id="pwa-install-btn"/.test(indexHtml), false);
+  assert.equal(/Instalar aplicativo/.test(indexHtml), false);
+  assert.equal(/registerAppePwa/.test(indexHtml), false);
+
   assert.match(dashboard, /rel="manifest" href="manifest\.json"/);
+  assert.match(dashboard, /rel="apple-touch-icon"/);
   assert.match(indexHtml, /rel="manifest" href="manifest\.json"/);
-  assert.match(indexHtml, /id="pwa-install-btn"/);
-  assert.match(indexHtml, /registerAppePwa/);
+  assert.match(indexHtml, /rel="apple-touch-icon"/);
 });

@@ -337,7 +337,6 @@
     <div class="hero-actions">
       <a href="#cursos" class="btn-primary">Ver cursos</a>
       <div id="hero-auth-actions"><a href="login.html" class="btn-secondary">Fazer login para se inscrever</a></div>
-      <button type="button" class="btn-secondary" id="pwa-install-btn" hidden>Instalar aplicativo</button>
     </div>
     <div class="hero-stats">
       <div class="stat"><span class="stat-num">40+</span><span class="stat-label">Cursos na plataforma</span></div>
@@ -372,21 +371,10 @@
 
     <!-- Month tabs -->
     <div class="month-tabs reveal" id="month-tabs-online">
-      <button type="button" class="month-tab active" data-page="online" data-month="todos">Todos</button>
-      <button type="button" class="month-tab" data-page="online" data-month="fevereiro">Fevereiro</button>
-      <button type="button" class="month-tab" data-page="online" data-month="marco">Março</button>
-      <button type="button" class="month-tab" data-page="online" data-month="abril">Abril</button>
-      <button type="button" class="month-tab" data-page="online" data-month="maio">Maio</button>
-      <button type="button" class="month-tab" data-page="online" data-month="junho">Jun+</button>
+      <button type="button" class="month-tab active" data-page="online" data-month="janeiro">Janeiro</button>
     </div>
     <div class="month-tabs reveal" id="month-tabs-presencial" style="display:none;">
-      <button type="button" class="month-tab active" data-page="presencial" data-month="todos">Todos</button>
-      <button type="button" class="month-tab" data-page="presencial" data-month="janeiro">Janeiro</button>
-      <button type="button" class="month-tab" data-page="presencial" data-month="fevereiro">Fevereiro</button>
-      <button type="button" class="month-tab" data-page="presencial" data-month="marco">Março</button>
-      <button type="button" class="month-tab" data-page="presencial" data-month="abril">Abril</button>
-      <button type="button" class="month-tab" data-page="presencial" data-month="maio">Maio</button>
-      <button type="button" class="month-tab" data-page="presencial" data-month="junho">Jun+</button>
+      <button type="button" class="month-tab active" data-page="presencial" data-month="janeiro">Janeiro</button>
     </div>
 
     <div class="auth-banner reveal" id="auth-banner">
@@ -480,17 +468,17 @@ import { getStoredSession, setStoredSession, clearStoredSession } from "./lib/po
 import { clearChildren, createSvgIcon, el } from "./lib/dom.js";
 import {
   DEFAULT_ACTIVE_YEAR,
+  MONTH_LABELS,
   filterCoursesByMonthAndYear,
   formatRecifeDateTime,
   formatRecifeMonthYear,
   formatRecifeTime,
   getAvailableCourseYears,
   getRecifeDateParts,
+  getVisibleCourseMonths,
 } from "./lib/date-utils.js";
 import { findEmentaCourseForTitle, mergeEmentasCatalog } from "./lib/ementas.js";
 import { detectEnrollmentConflict } from "./lib/enrollment-rules.js";
-import { downloadCourseIcs } from "./lib/calendar-ics.js";
-import { registerAppePwa } from "./lib/pwa.js";
 
 let ONLINE = [];
 let PRESENCIAL = [];
@@ -566,11 +554,13 @@ async function loadCoursesFromBackend() {
     PRESENCIAL = presencialCourses;
     catalogUnavailable = false;
     renderYearTabs();
+    renderAllMonthTabs();
   } catch (error) {
     console.warn('Nao foi possivel carregar cursos do backend.', error);
     ONLINE = [];
     PRESENCIAL = [];
     catalogUnavailable = true;
+    renderAllMonthTabs();
   }
 }
 
@@ -700,14 +690,6 @@ async function subscribeCourse(course, page) {
     }
 
     showFeedback(message, 'success', {
-      icsCourse: {
-        id: course.id,
-        title: course.title,
-        modality: course.modality || page,
-        location: course.local,
-        startsAt: course.startsAt,
-        dateLabel: course.data,
-      },
       googleCalendarUrl: payload.googleCalendarUrl || null,
     });
     await loadCoursesFromBackend();
@@ -759,28 +741,16 @@ function showFeedback(message, type = 'success', extras = null) {
   if (!feedback) return;
   clearChildren(feedback);
   feedback.appendChild(el('div', { text: message }));
-  if (extras?.icsCourse || extras?.googleCalendarUrl) {
+  if (extras?.googleCalendarUrl) {
     const row = el('div', { className: 'feedback-actions' });
-    if (extras.icsCourse) {
-      row.appendChild(
-        el('button', {
-          type: 'button',
-          className: 'feedback-action-btn',
-          text: 'Baixar calendário (.ics)',
-          on: { click: () => downloadCourseIcs(extras.icsCourse) },
-        }),
-      );
-    }
-    if (extras.googleCalendarUrl) {
-      row.appendChild(
-        el('a', {
-          className: 'feedback-action-btn',
-          href: extras.googleCalendarUrl,
-          text: 'Abrir Google Agenda',
-          attrs: { target: '_blank', rel: 'noreferrer noopener' },
-        }),
-      );
-    }
+    row.appendChild(
+      el('a', {
+        className: 'feedback-action-btn',
+        href: extras.googleCalendarUrl,
+        text: 'Abrir Google Agenda',
+        attrs: { target: '_blank', rel: 'noreferrer noopener' },
+      }),
+    );
     feedback.appendChild(row);
   }
   feedback.classList.toggle('error', type === 'error');
@@ -974,11 +944,71 @@ function renderYearTabs() {
   }
 }
 
+function renderMonthTabs(page) {
+  const container = document.getElementById(page === 'online' ? 'month-tabs-online' : 'month-tabs-presencial');
+  if (!container) return;
+
+  const data = page === 'online' ? ONLINE : PRESENCIAL;
+  const yearCourses = filterCoursesByMonthAndYear(data, 'todos', currentYear);
+  const visibleMonths = getVisibleCourseMonths(data, currentYear);
+
+  clearChildren(container);
+
+  if (yearCourses.length === 0) {
+    if (page === 'online') currentFilterOnline = 'janeiro';
+    else currentFilterPresencial = 'janeiro';
+    container.appendChild(
+      el('button', {
+        type: 'button',
+        className: 'month-tab active',
+        text: MONTH_LABELS.janeiro,
+        dataset: { page, month: 'janeiro' },
+      }),
+    );
+    return;
+  }
+
+  let activeFilter = page === 'online' ? currentFilterOnline : currentFilterPresencial;
+  if (activeFilter !== 'todos' && !visibleMonths.includes(activeFilter)) {
+    activeFilter = 'todos';
+    if (page === 'online') currentFilterOnline = 'todos';
+    else currentFilterPresencial = 'todos';
+  }
+
+  container.appendChild(
+    el('button', {
+      type: 'button',
+      className: `month-tab${activeFilter === 'todos' ? ' active' : ''}`,
+      text: 'Todos',
+      dataset: { page, month: 'todos' },
+    }),
+  );
+
+  for (const monthKey of visibleMonths) {
+    container.appendChild(
+      el('button', {
+        type: 'button',
+        className: `month-tab${activeFilter === monthKey ? ' active' : ''}`,
+        text: MONTH_LABELS[monthKey] || monthKey,
+        dataset: { page, month: monthKey },
+      }),
+    );
+  }
+}
+
+function renderAllMonthTabs() {
+  renderMonthTabs('online');
+  renderMonthTabs('presencial');
+}
+
 function switchYear(year) {
   const numericYear = Number.parseInt(String(year), 10);
   if (!Number.isInteger(numericYear)) return;
   currentYear = numericYear;
+  currentFilterOnline = 'todos';
+  currentFilterPresencial = 'todos';
   renderYearTabs();
+  renderAllMonthTabs();
   renderCourses(currentPage, currentPage === 'online' ? currentFilterOnline : currentFilterPresencial);
 }
 
@@ -992,6 +1022,7 @@ function switchPage(page, scrollToCourses = true) {
   });
   document.getElementById('month-tabs-online').style.display = page === 'online' ? 'flex' : 'none';
   document.getElementById('month-tabs-presencial').style.display = page === 'presencial' ? 'flex' : 'none';
+  renderMonthTabs(page);
   renderCourses(page, page === 'online' ? currentFilterOnline : currentFilterPresencial);
   if (scrollToCourses) {
     document.getElementById('cursos').scrollIntoView({ behavior: 'smooth' });
@@ -1214,7 +1245,7 @@ document.querySelectorAll('[data-nav-page]').forEach((link) => {
 
 async function bootPortal() {
   await loadCoursesFromBackend();
-  renderCourses('online', 'todos');
+  renderCourses('online', currentFilterOnline);
   await initPortalSession();
 
   const pendingCourseMessage = getPendingCourseMessage();
@@ -1231,8 +1262,6 @@ document.getElementById('enrollment-conflict-modal')?.addEventListener('click', 
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape') closeConflictAlert();
 });
-
-registerAppePwa({ installButtonId: 'pwa-install-btn' });
 
 bootPortal();
 

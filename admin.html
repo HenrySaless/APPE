@@ -653,7 +653,6 @@
   let dynamicEmentaCourses = [];
   let ementaCourses = [];
   let adminCourses = [];
-  let currentOutboxSummary = { pending: 0, failed: 0 };
   let currentAdminUserId = null;
   let editingEmentaId = null;
 
@@ -1026,7 +1025,7 @@
     document.getElementById('ementa-cancel-edit-btn').hidden = true;
   }
 
-  function renderKpis(courses, outboxSummary = currentOutboxSummary) {
+  function renderKpis(courses) {
     const container = document.getElementById('admin-kpis');
     if (!container) return;
     clearChildren(container);
@@ -1049,23 +1048,16 @@
       }
     }
 
-    const failedEmails = Number(outboxSummary?.failed || 0);
-    const pendingEmails = Number(outboxSummary?.pending || 0);
     const cards = [
       { label: 'Turmas abertas', value: String(openCount) },
       { label: 'Turmas encerradas', value: String(closedCount) },
       { label: 'Inscrições ativas', value: String(totalEnrolled) },
       { label: 'Vagas disponíveis', value: String(availableSeats) },
-      {
-        label: failedEmails > 0 ? 'E-mails com falha' : 'Fila de e-mails',
-        value: failedEmails > 0 ? `${failedEmails} falha(s)` : `${pendingEmails} pendente(s)`,
-        warn: failedEmails > 0,
-      },
     ];
 
     for (const item of cards) {
       container.appendChild(
-        el('div', { className: `kpi-card${item.warn ? ' warn' : ''}` }, [
+        el('div', { className: 'kpi-card' }, [
           el('span', { className: 'kpi-label', text: item.label }),
           el('strong', { className: 'kpi-value', text: item.value }),
         ]),
@@ -1115,12 +1107,11 @@
     });
   }
 
-  function renderCourses(courses, outboxSummary) {
+  function renderCourses(courses) {
     adminCourses = Array.isArray(courses) ? courses : [];
-    if (outboxSummary) currentOutboxSummary = outboxSummary;
     syncAutoTurmaNumber();
     syncYearFilterOptions(adminCourses);
-    renderKpis(adminCourses, currentOutboxSummary);
+    renderKpis(adminCourses);
 
     const visibleCourses = getFilteredAdminCourses(adminCourses);
     const countEl = document.getElementById('admin-courses-count');
@@ -1276,7 +1267,7 @@
 
   async function reloadAdminCourses(sessionToken, successMessage) {
     const payload = await callPortalAuthWithSession({ action: 'admin_list_courses' }, sessionToken);
-    renderCourses(payload.courses || [], payload.outboxSummary);
+    renderCourses(payload.courses || []);
     setStatus(successMessage || 'Painel administrativo carregado com sucesso.', successMessage ? 'success' : '');
   }
 
@@ -1551,7 +1542,7 @@
         callPortalAuthWithSession({ action: 'admin_list_courses' }, session.token),
         loadAdminsList(session.token),
       ]);
-      renderCourses(payload.courses || [], payload.outboxSummary);
+      renderCourses(payload.courses || []);
       setStatus('Painel administrativo carregado com sucesso.');
     } catch (error) {
       const message = String(error?.message || '');
@@ -1572,224 +1563,7 @@
       const retryBtn = el('button', { type: 'button', className: 'btn', text: 'Tentar novamente' });
       retryBtn.addEventListener('click', () => {
         setStatus('Validando sessão administrativa...');
-        document.getElementById('admin-sidebar-tabs').addEventListener('click', (event) => {
-    const tabBtn = event.target.closest('.sidebar-tab');
-    if (!tabBtn) return;
-    const target = tabBtn.dataset.sidebarTab;
-    document.querySelectorAll('#admin-sidebar-tabs .sidebar-tab').forEach((btn) => {
-      const isActive = btn.dataset.sidebarTab === target;
-      btn.classList.toggle('active', isActive);
-      btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
-    });
-    document.querySelectorAll('[data-sidebar-panel]').forEach((panel) => {
-      panel.hidden = panel.dataset.sidebarPanel !== target;
-    });
-  });
-
-  ['admin-course-search', 'admin-filter-status', 'admin-filter-modality', 'admin-filter-year'].forEach((id) => {
-    const elControl = document.getElementById(id);
-    if (!elControl) return;
-    elControl.addEventListener(id === 'admin-course-search' ? 'input' : 'change', () => {
-      renderCourses(adminCourses, currentOutboxSummary);
-    });
-  });
-
-  document.getElementById('ementa-cancel-edit-btn').addEventListener('click', resetEmentaFormMode);
-
-  document.getElementById('dynamic-ementas-list').addEventListener('click', async (event) => {
-    const editBtn = event.target.closest('.edit-ementa-btn');
-    if (editBtn) {
-      const item = dynamicEmentaCourses.find((e) => e.id === editBtn.dataset.ementaId);
-      if (!item) return;
-      editingEmentaId = item.id;
-      document.getElementById('ementa-nome').value = item.nome;
-      document.getElementById('ementa-texto').value = item.ementa;
-      document.getElementById('ementa-objetivo-geral').value = item.objetivoGeral;
-      document.getElementById('ementa-objetivos-intro').value = item.objetivosEspecificos?.intro || 'Ao final do curso, o aluno será capaz de:';
-      document.getElementById('ementa-objetivos-itens').value = (item.objetivosEspecificos?.itens || []).join('\n');
-      document.getElementById('new-ementa-heading').textContent = 'Editar ementa';
-      document.getElementById('ementa-submit-btn').textContent = 'Salvar ementa';
-      document.getElementById('ementa-cancel-edit-btn').hidden = false;
-      document.getElementById('ementa-nome').focus();
-      return;
-    }
-
-    const deleteBtn = event.target.closest('.delete-ementa-btn');
-    if (deleteBtn) {
-      const session = getStoredSession();
-      if (!session?.token) {
-        window.location.href = 'login.html';
-        return;
-      }
-      const nome = deleteBtn.dataset.ementaNome || 'esta ementa';
-      if (!window.confirm(`Deseja remover a ementa "${nome}" do catálogo?`)) return;
-      deleteBtn.disabled = true;
-      try {
-        await callPortalAuthWithSession({ action: 'admin_delete_ementa', id: deleteBtn.dataset.ementaId }, session.token);
-        dynamicEmentaCourses = dynamicEmentaCourses.filter((e) => e.id !== deleteBtn.dataset.ementaId);
-        ementaCourses = mergeEmentasCatalog(staticEmentaCourses, dynamicEmentaCourses);
-        const titleSelect = document.getElementById('course-title');
-        populateCourseTitleSelect(titleSelect, titleSelect.value);
-        renderDynamicEmentasList();
-        if (editingEmentaId === deleteBtn.dataset.ementaId) resetEmentaFormMode();
-        setStatus(`Ementa "${nome}" removida com sucesso.`, 'success');
-      } catch (error) {
-        deleteBtn.disabled = false;
-        setStatus(error.message || 'Não foi possível remover a ementa.', 'error');
-      }
-    }
-  });
-
-  document.getElementById('ementa-form').addEventListener('submit', async (event) => {
-    event.preventDefault();
-    const session = getStoredSession();
-    if (!session?.token) {
-      window.location.href = 'login.html';
-      return;
-    }
-
-    const nome = stripTrailingDot(document.getElementById('ementa-nome').value);
-    const ementa = document.getElementById('ementa-texto').value.trim();
-    const objetivoGeral = document.getElementById('ementa-objetivo-geral').value.trim();
-    const objetivosEspecificosIntro = document.getElementById('ementa-objetivos-intro').value.trim()
-      || 'Ao final do curso, o aluno será capaz de:';
-    const objetivosEspecificosItens = parseSpecificObjectivesInput(
-      document.getElementById('ementa-objetivos-itens').value,
-    );
-
-    if (nome.length < 3 || ementa.length < 10 || objetivoGeral.length < 10 || !objetivosEspecificosItens.length) {
-      setStatus('Preencha nome do curso, ementa, objetivo geral e ao menos um objetivo específico.', 'error');
-      return;
-    }
-
-    const submitButton = event.target.querySelector('button[type="submit"]');
-    if (submitButton) submitButton.disabled = true;
-
-    try {
-      const isEditing = Boolean(editingEmentaId);
-      const result = await callPortalAuthWithSession({
-        action: isEditing ? 'admin_update_ementa' : 'admin_create_ementa',
-        ...(isEditing ? { id: editingEmentaId } : {}),
-        nome,
-        ementa,
-        objetivoGeral,
-        objetivosEspecificosIntro,
-        objetivosEspecificosItens,
-      }, session.token);
-
-      const savedRecord = normalizeEmentaRecord(result.ementa);
-      if (savedRecord) {
-        dynamicEmentaCourses = [...dynamicEmentaCourses.filter((c) => c.id !== savedRecord.id), savedRecord];
-        ementaCourses = mergeEmentasCatalog(staticEmentaCourses, dynamicEmentaCourses);
-        const titleSelect = document.getElementById('course-title');
-        populateCourseTitleSelect(titleSelect, titleSelect.value);
-        renderDynamicEmentasList();
-        renderCourses(adminCourses, currentOutboxSummary);
-      }
-
-      resetEmentaFormMode();
-      setStatus(
-        isEditing
-          ? `Ementa "${nome}" atualizada com sucesso.`
-          : `Ementa "${nome}" criada com sucesso e já disponível no catálogo.`,
-        'success',
-      );
-    } catch (error) {
-      setStatus(error.message || 'Não foi possível salvar a ementa.', 'error');
-    } finally {
-      if (submitButton) submitButton.disabled = false;
-    }
-  });
-
-  document.getElementById('admin-lookup-form').addEventListener('submit', async (event) => {
-    event.preventDefault();
-    const session = getStoredSession();
-    if (!session?.token) {
-      window.location.href = 'login.html';
-      return;
-    }
-
-    const matriculaInput = document.getElementById('admin-matricula');
-    const matricula = matriculaInput.value.trim();
-    if (!matricula) return;
-
-    renderAdminLookupResult(null);
-    try {
-      const payload = await callPortalAuthWithSession({
-        action: 'admin_lookup_user_by_matricula',
-        matricula,
-      }, session.token);
-      renderAdminLookupResult(payload.user || null);
-      setStatus(`Usuário "${payload.user?.nome_completo}" localizado pela matrícula.`, '');
-    } catch (error) {
-      renderAdminLookupResult(null);
-      setStatus(error.message || 'Não foi possível localizar o usuário.', 'error');
-    }
-  });
-
-  document.getElementById('admin-roles-panel').addEventListener('click', async (event) => {
-    const grantBtn = event.target.closest('.grant-admin-btn');
-    if (grantBtn) {
-      const session = getStoredSession();
-      if (!session?.token) {
-        window.location.href = 'login.html';
-        return;
-      }
-
-      const userName = grantBtn.dataset.userName || 'este servidor';
-      grantBtn.disabled = true;
-      grantBtn.textContent = 'Concedendo...';
-
-      try {
-        await callPortalAuthWithSession({
-          action: 'admin_grant_admin_role',
-          userId: grantBtn.dataset.userId,
-        }, session.token);
-        renderAdminLookupResult(null);
-        document.getElementById('admin-lookup-form').reset();
-        await loadAdminsList(session.token);
-        setStatus(`Acesso de administrador concedido para ${userName}.`, 'success');
-      } catch (error) {
-        grantBtn.disabled = false;
-        grantBtn.textContent = 'Permitir acesso admin';
-        setStatus(error.message || 'Não foi possível conceder acesso de administrador.', 'error');
-      }
-      return;
-    }
-
-    const revokeBtn = event.target.closest('.revoke-admin-btn');
-    if (revokeBtn) {
-      const session = getStoredSession();
-      if (!session?.token) {
-        window.location.href = 'login.html';
-        return;
-      }
-
-      const userName = revokeBtn.dataset.userName || 'este usuário';
-      const confirmed = window.confirm(
-        `Deseja remover todas as permissões de administrador de "${userName}"?`,
-      );
-      if (!confirmed) return;
-
-      revokeBtn.disabled = true;
-      revokeBtn.textContent = 'Removendo...';
-
-      try {
-        await callPortalAuthWithSession({
-          action: 'admin_revoke_admin_role',
-          userId: revokeBtn.dataset.userId,
-        }, session.token);
-        await loadAdminsList(session.token);
-        setStatus(`Permissões de administrador removidas de ${userName}.`, 'success');
-      } catch (error) {
-        revokeBtn.disabled = false;
-        revokeBtn.textContent = 'Remover admin';
-        setStatus(error.message || 'Não foi possível remover o administrador.', 'error');
-      }
-    }
-  });
-
-  boot();
+        boot();
       });
       coursesEl.appendChild(el('div', { className: 'empty' }, [
         el('p', { text: message || 'Erro ao carregar os cursos administrativos.' }),
@@ -1972,7 +1746,7 @@
     const elControl = document.getElementById(id);
     if (!elControl) return;
     elControl.addEventListener(id === 'admin-course-search' ? 'input' : 'change', () => {
-      renderCourses(adminCourses, currentOutboxSummary);
+      renderCourses(adminCourses);
     });
   });
 
@@ -2066,7 +1840,7 @@
         const titleSelect = document.getElementById('course-title');
         populateCourseTitleSelect(titleSelect, titleSelect.value);
         renderDynamicEmentasList();
-        renderCourses(adminCourses, currentOutboxSummary);
+        renderCourses(adminCourses);
       }
 
       resetEmentaFormMode();

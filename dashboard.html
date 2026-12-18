@@ -81,8 +81,6 @@
   import { clearChildren, el } from "./lib/dom.js";
   import { formatRecifeDateTime } from "./lib/date-utils.js";
   import { findEmentaCourseForTitle, mergeEmentasCatalog } from "./lib/ementas.js";
-  import { downloadCourseIcs } from "./lib/calendar-ics.js";
-  import { registerAppePwa } from "./lib/pwa.js";
 
   let ementasCatalog = [];
   let activeEnrollments = [];
@@ -180,15 +178,6 @@
         );
       }
 
-      actionButtons.push(
-        el('button', {
-          type: 'button',
-          className: 'mini-btn download-ics-btn',
-          text: 'Baixar .ics',
-          dataset: { courseId: item.course_id },
-        }),
-      );
-
       if (canCancel) {
         actionButtons.push(
           el('button', {
@@ -274,16 +263,6 @@
   }
 
   document.getElementById('enrollments').addEventListener('click', async (event) => {
-    const icsBtn = event.target.closest('.download-ics-btn');
-    if (icsBtn) {
-      const targetCourseId = icsBtn.dataset.courseId;
-      const enrollment = activeEnrollments.find((item) => String(item.course_id) === String(targetCourseId));
-      if (enrollment) {
-        downloadCourseIcs(enrollment);
-      }
-      return;
-    }
-
     const cancelBtn = event.target.closest('.cancel-enrollment-btn');
     if (!cancelBtn) return;
     const session = getStoredSession();
@@ -353,7 +332,6 @@
     window.location.href = 'login.html';
   });
 
-  registerAppePwa();
   bootDashboard();
 </script>
 </body>
