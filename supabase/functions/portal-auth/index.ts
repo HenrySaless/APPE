@@ -1216,8 +1216,24 @@ Deno.serve(async (req) => {
       const { errorResponse } = await requireAdminWithAudit(req, action, requestId, responseCors)
       if (errorResponse) return errorResponse
 
-      const courses = await loadAdminCourses()
-      return jsonResponse({ courses }, { headers: responseCors })
+      const [courses, pendingRes, failedRes] = await Promise.all([
+        loadAdminCourses(),
+        adminClient
+          .from("portal_notification_outbox")
+          .select("id", { count: "exact", head: true })
+          .in("status", ["pending", "retry"]),
+        adminClient
+          .from("portal_notification_outbox")
+          .select("id", { count: "exact", head: true })
+          .eq("status", "failed"),
+      ])
+      return jsonResponse({
+        courses,
+        outboxSummary: {
+          pending: pendingRes.count ?? 0,
+          failed: failedRes.count ?? 0,
+        },
+      }, { headers: responseCors })
     }
 
     if (action === "admin_create_ementa") {
@@ -1282,6 +1298,92 @@ Deno.serve(async (req) => {
       })
 
       return jsonResponse({ success: true, ementa: created }, { headers: responseCors })
+    }
+
+    if (action === "admin_update_ementa") {
+      const { session, errorResponse } = await requireAdminWithAudit(req, action, requestId, responseCors)
+      if (errorResponse) return errorResponse; if (!session) return jsonResponse({ error: "Sessao invalida." }, { status: 401, headers: responseCors })
+
+      const id = normalizeText(body.id)
+      const nome = normalizeText(body.nome).replace(/\.+$/, "").trim()
+      const ementa = normalizeText(body.ementa)
+      const objetivoGeral = normalizeText(body.objetivoGeral)
+      const objetivosEspecificosIntro = normalizeText(body.objetivosEspecificosIntro) || "Ao final do curso, o aluno será capaz de:"
+      const rawItens = Array.isArray(body.objetivosEspecificosItens) ? body.objetivosEspecificosItens : []
+      const objetivosEspecificosItens = rawItens
+        .map((item: unknown) => normalizeText(item).replace(/^[•●▪\-*]\s*/, "").trim())
+        .filter((item: string) => item.length > 0)
+
+      if (!id || nome.length < 3 || ementa.length < 10 || objetivoGeral.length < 10 || objetivosEspecificosItens.length === 0) {
+        return jsonResponse(
+          { error: "Preencha nome do curso, ementa, objetivo geral e pelo menos um objetivo específico." },
+          { status: 400, headers: responseCors },
+        )
+      }
+
+      const { data: updated, error: updateError } = await adminClient
+        .from("portal_ementas")
+        .update({
+          nome,
+          ementa,
+          objetivo_geral: objetivoGeral,
+          objetivos_especificos_intro: objetivosEspecificosIntro,
+          objetivos_especificos_itens: objetivosEspecificosItens,
+        })
+        .eq("id", id)
+        .select("id, nome, ementa, objetivo_geral, objetivos_especificos_intro, objetivos_especificos_itens, created_at")
+        .maybeSingle()
+      if (updateError) throw updateError
+      if (!updated) {
+        return jsonResponse({ error: "Ementa dinâmica não encontrada." }, { status: 404, headers: responseCors })
+      }
+
+      await recordAuditLog(adminClient, {
+        actorUserId: session.user.id,
+        actorRole: "admin",
+        action: "ementa_updated",
+        entityType: "portal_ementa",
+        entityId: updated.id,
+        requestId,
+        afterData: { id: updated.id, nome: updated.nome },
+        outcome: "success",
+      })
+
+      return jsonResponse({ success: true, ementa: updated }, { headers: responseCors })
+    }
+
+    if (action === "admin_delete_ementa") {
+      const { session, errorResponse } = await requireAdminWithAudit(req, action, requestId, responseCors)
+      if (errorResponse) return errorResponse; if (!session) return jsonResponse({ error: "Sessao invalida." }, { status: 401, headers: responseCors })
+
+      const id = normalizeText(body.id)
+      if (!id) {
+        return jsonResponse({ error: "Identificador da ementa inválido." }, { status: 400, headers: responseCors })
+      }
+
+      const { data: deleted, error: deleteError } = await adminClient
+        .from("portal_ementas")
+        .delete()
+        .eq("id", id)
+        .select("id, nome")
+        .maybeSingle()
+      if (deleteError) throw deleteError
+      if (!deleted) {
+        return jsonResponse({ error: "Ementa dinâmica não encontrada." }, { status: 404, headers: responseCors })
+      }
+
+      await recordAuditLog(adminClient, {
+        actorUserId: session.user.id,
+        actorRole: "admin",
+        action: "ementa_deleted",
+        entityType: "portal_ementa",
+        entityId: deleted.id,
+        requestId,
+        beforeData: { id: deleted.id, nome: deleted.nome },
+        outcome: "success",
+      })
+
+      return jsonResponse({ success: true }, { headers: responseCors })
     }
 
     if (action === "admin_list_admins") {

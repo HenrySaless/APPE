@@ -388,3 +388,23 @@ test('Onda 2: cancelamento pelo servidor, lista de espera automática e link da 
   assert.match(indexHtml, /Entrar na lista de espera/);
   assert.match(adminHtml, /id="course-meeting-url"/);
 });
+
+test('Onda 4: painel admin possui KPIs, abas laterais, busca/filtros de turmas e edição/exclusão de ementas dinâmicas', () => {
+  const portalAuth = readText('supabase/functions/portal-auth/index.ts');
+  const adminHtml = readText('admin.html');
+
+  assert.match(portalAuth, /action === "admin_update_ementa"/);
+  assert.match(portalAuth, /action === "admin_delete_ementa"/);
+  assert.match(portalAuth, /outboxSummary/);
+
+  assert.match(adminHtml, /id="admin-kpis"/);
+  assert.match(adminHtml, /id="admin-sidebar-tabs"/);
+  assert.match(adminHtml, /id="admin-courses-toolbar"/);
+  assert.match(adminHtml, /id="admin-course-search"/);
+  assert.match(adminHtml, /id="admin-filter-status"/);
+  assert.match(adminHtml, /id="admin-filter-modality"/);
+  assert.match(adminHtml, /id="admin-filter-year"/);
+  assert.match(adminHtml, /id="dynamic-ementas-list"/);
+  assert.match(adminHtml, /admin_update_ementa/);
+  assert.match(adminHtml, /admin_delete_ementa/);
+});

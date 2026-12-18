@@ -319,9 +319,119 @@
     opacity: 0.6;
     cursor: wait;
   }
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+    gap: 0.75rem;
+    margin-bottom: 1.15rem;
+  }
+  .kpi-card {
+    background: rgba(255,255,255,0.88);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 0.85rem 1rem;
+    display: grid;
+    gap: 0.2rem;
+  }
+  .kpi-label {
+    font-size: 0.75rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+  }
+  .kpi-value {
+    font-size: 1.45rem;
+    font-weight: 700;
+    color: var(--navy);
+  }
+  .kpi-card.warn .kpi-value {
+    color: var(--red);
+  }
+  .sidebar-tabs {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.35rem;
+    background: rgba(28,31,107,0.06);
+    padding: 0.3rem;
+    border-radius: 12px;
+  }
+  .sidebar-tab {
+    border: 0;
+    background: transparent;
+    color: var(--muted);
+    font: inherit;
+    font-size: 0.82rem;
+    font-weight: 700;
+    padding: 0.55rem 0.45rem;
+    border-radius: 9px;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+  .sidebar-tab.active {
+    background: var(--navy);
+    color: #fff;
+  }
+  .courses-column {
+    display: grid;
+    gap: 1rem;
+    min-width: 0;
+  }
+  .courses-toolbar {
+    background: rgba(255,255,255,0.86);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    padding: 0.85rem 1rem;
+    display: grid;
+    gap: 0.65rem;
+  }
+  .courses-toolbar-row {
+    display: grid;
+    grid-template-columns: minmax(180px, 1.4fr) repeat(3, minmax(110px, 1fr));
+    gap: 0.55rem;
+  }
+  .courses-toolbar input,
+  .courses-toolbar select {
+    width: 100%;
+    min-width: 0;
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    padding: 0.55rem 0.75rem;
+    font: inherit;
+    font-size: 0.88rem;
+    background: #fff;
+  }
+  .courses-toolbar-meta {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.82rem;
+    color: var(--muted);
+  }
+  .ementa-form-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+  .dynamic-ementas-section {
+    margin-top: 1.15rem;
+    padding-top: 1rem;
+    border-top: 1px solid var(--line);
+    display: grid;
+    gap: 0.6rem;
+  }
+  .ementa-item-actions {
+    display: flex;
+    gap: 0.35rem;
+    flex-shrink: 0;
+  }
   @media (max-width: 960px) {
     .admin-grid {
       grid-template-columns: minmax(0, 1fr);
+    }
+    .courses-toolbar-row {
+      grid-template-columns: 1fr 1fr;
     }
   }
 </style>
@@ -339,9 +449,17 @@
 
     <p class="status" id="status">Validando sessão administrativa...</p>
 
+    <section class="kpi-grid" id="admin-kpis" aria-label="Resumo operacional"></section>
+
     <div class="admin-grid">
       <div class="admin-sidebar">
-        <section class="admin-panel">
+        <div class="sidebar-tabs" id="admin-sidebar-tabs" role="tablist" aria-label="Ações administrativas">
+          <button type="button" class="sidebar-tab active" role="tab" aria-selected="true" data-sidebar-tab="course">Novo curso</button>
+          <button type="button" class="sidebar-tab" role="tab" aria-selected="false" data-sidebar-tab="ementa">Ementas</button>
+          <button type="button" class="sidebar-tab" role="tab" aria-selected="false" data-sidebar-tab="admins">Admins</button>
+        </div>
+
+        <section class="admin-panel" data-sidebar-panel="course">
           <h2>Novo curso</h2>
         <p>Crie um curso novo escolhendo um curso disponível na ementa. Resumo, objetivo geral e conteúdo programático são preenchidos automaticamente.</p>
 
@@ -414,7 +532,7 @@
         </form>
       </section>
 
-      <section class="admin-panel" aria-labelledby="new-ementa-heading">
+      <section class="admin-panel" data-sidebar-panel="ementa" aria-labelledby="new-ementa-heading" hidden>
         <h2 id="new-ementa-heading">Nova ementa</h2>
         <p>Cadastre uma nova ementa completa. Ela ficará disponível imediatamente em Ementas e na criação de novos cursos.</p>
 
@@ -445,11 +563,19 @@
             <span class="helper">Escreva cada objetivo específico em uma linha separada.</span>
           </div>
 
-          <button class="btn primary" type="submit">Criar ementa</button>
+          <div class="ementa-form-actions">
+            <button class="btn primary" id="ementa-submit-btn" type="submit">Criar ementa</button>
+            <button class="toggle-btn" id="ementa-cancel-edit-btn" type="button" hidden>Cancelar edição</button>
+          </div>
         </form>
+
+        <div class="dynamic-ementas-section">
+          <strong style="color: var(--navy); font-size: 0.88rem;">Ementas cadastradas no painel</strong>
+          <div id="dynamic-ementas-list" class="admin-users-list"></div>
+        </div>
       </section>
 
-      <section class="admin-panel" id="admin-roles-panel" aria-labelledby="admins-heading">
+      <section class="admin-panel" id="admin-roles-panel" data-sidebar-panel="admins" aria-labelledby="admins-heading" hidden>
         <h2 id="admins-heading">Administradores</h2>
         <p>Localize um servidor pela matrícula para conceder acesso total ao painel administrativo ou remova permissões de administrador.</p>
 
@@ -470,7 +596,32 @@
       </section>
       </div>
 
-      <section class="courses" id="courses"></section>
+      <div class="courses-column">
+        <div class="courses-toolbar" id="admin-courses-toolbar">
+          <div class="courses-toolbar-row">
+            <input id="admin-course-search" type="search" placeholder="Buscar turma, curso ou instrutor..." autocomplete="off">
+            <select id="admin-filter-status" aria-label="Filtrar por status">
+              <option value="todos">Todos os status</option>
+              <option value="aberto">Inscrições abertas</option>
+              <option value="encerrado">Encerradas</option>
+            </select>
+            <select id="admin-filter-modality" aria-label="Filtrar por modalidade">
+              <option value="todas">Todas modalidades</option>
+              <option value="online">Online</option>
+              <option value="presencial">Presencial</option>
+              <option value="ambos">Ambos</option>
+            </select>
+            <select id="admin-filter-year" aria-label="Filtrar por ano">
+              <option value="todos">Todos os anos</option>
+            </select>
+          </div>
+          <div class="courses-toolbar-meta">
+            <span id="admin-courses-count">Carregando turmas...</span>
+          </div>
+        </div>
+
+        <section class="courses" id="courses"></section>
+      </div>
     </div>
   </main>
 
@@ -479,7 +630,7 @@
   import { callPortalAuth, callPortalAuthWithSession, functionsBaseUrl, supabaseAnonKey } from "./lib/portal-auth.js";
   import { getStoredSession, setStoredSession, clearStoredSession } from "./lib/portal-session.js";
   import { clearChildren, el } from "./lib/dom.js";
-  import { formatRecifeDateTime } from "./lib/date-utils.js";
+  import { formatRecifeDateTime, getAvailableCourseYears, getRecifeDateParts } from "./lib/date-utils.js";
   import {
     buildCourseSyllabusPayload,
     extractTurmaNumber,
@@ -488,6 +639,7 @@
     getNextTurmaNumber,
     mergeEmentasCatalog,
     normalizeEmentaRecord,
+    normalizeSearchText,
     parseSpecificObjectivesInput,
     stripTrailingDot,
   } from "./lib/ementas.js";
@@ -496,7 +648,9 @@
   let dynamicEmentaCourses = [];
   let ementaCourses = [];
   let adminCourses = [];
+  let currentOutboxSummary = { pending: 0, failed: 0 };
   let currentAdminUserId = null;
+  let editingEmentaId = null;
 
   function syncAutoTurmaNumber() {
     const titleSelect = document.getElementById('course-title');
@@ -534,9 +688,12 @@
       }
 
       staticEmentaCourses = staticRes.value;
-      dynamicEmentaCourses = dynamicRes.status === 'fulfilled' ? dynamicRes.value : [];
+      dynamicEmentaCourses = dynamicRes.status === 'fulfilled'
+        ? dynamicRes.value.map(normalizeEmentaRecord).filter(Boolean)
+        : [];
       ementaCourses = mergeEmentasCatalog(staticEmentaCourses, dynamicEmentaCourses);
       populateCourseTitleSelect(titleSelect);
+      renderDynamicEmentasList();
     } catch {
       ementaCourses = [];
       clearChildren(titleSelect);
@@ -818,9 +975,154 @@
     ]);
   }
 
-  function renderCourses(courses) {
+  function renderDynamicEmentasList() {
+    const container = document.getElementById('dynamic-ementas-list');
+    if (!container) return;
+    clearChildren(container);
+
+    if (!dynamicEmentaCourses.length) {
+      container.appendChild(el('p', { className: 'empty', text: 'Nenhuma ementa adicional cadastrada ainda.' }));
+      return;
+    }
+
+    for (const item of dynamicEmentaCourses) {
+      container.appendChild(
+        el('div', { className: 'admin-user-row' }, [
+          el('div', { className: 'admin-user-meta' }, [
+            el('strong', { text: item.nome }),
+            el('span', { text: `${item.objetivosEspecificos?.itens?.length || 0} objetivo(s) específico(s)` }),
+          ]),
+          el('div', { className: 'ementa-item-actions' }, [
+            el('button', {
+              type: 'button',
+              className: 'toggle-btn edit-ementa-btn',
+              text: 'Editar',
+              dataset: { ementaId: item.id },
+            }),
+            el('button', {
+              type: 'button',
+              className: 'danger-btn delete-ementa-btn',
+              text: 'Remover',
+              dataset: { ementaId: item.id, ementaNome: item.nome },
+            }),
+          ]),
+        ]),
+      );
+    }
+  }
+
+  function resetEmentaFormMode() {
+    editingEmentaId = null;
+    const form = document.getElementById('ementa-form');
+    if (form) form.reset();
+    document.getElementById('ementa-objetivos-intro').value = 'Ao final do curso, o aluno será capaz de:';
+    document.getElementById('new-ementa-heading').textContent = 'Nova ementa';
+    document.getElementById('ementa-submit-btn').textContent = 'Criar ementa';
+    document.getElementById('ementa-cancel-edit-btn').hidden = true;
+  }
+
+  function renderKpis(courses, outboxSummary = currentOutboxSummary) {
+    const container = document.getElementById('admin-kpis');
+    if (!container) return;
+    clearChildren(container);
+
+    let openCount = 0;
+    let closedCount = 0;
+    let totalEnrolled = 0;
+    let availableSeats = 0;
+
+    for (const c of courses || []) {
+      const enrolled = (c.inscritos || []).length;
+      totalEnrolled += enrolled;
+      if (c.status === 'aberto') {
+        openCount += 1;
+        if (c.capacity_limit != null) {
+          availableSeats += Math.max(0, Number(c.capacity_limit) - enrolled);
+        }
+      } else {
+        closedCount += 1;
+      }
+    }
+
+    const failedEmails = Number(outboxSummary?.failed || 0);
+    const pendingEmails = Number(outboxSummary?.pending || 0);
+    const cards = [
+      { label: 'Turmas abertas', value: String(openCount) },
+      { label: 'Turmas encerradas', value: String(closedCount) },
+      { label: 'Inscrições ativas', value: String(totalEnrolled) },
+      { label: 'Vagas disponíveis', value: String(availableSeats) },
+      {
+        label: failedEmails > 0 ? 'E-mails com falha' : 'Fila de e-mails',
+        value: failedEmails > 0 ? `${failedEmails} falha(s)` : `${pendingEmails} pendente(s)`,
+        warn: failedEmails > 0,
+      },
+    ];
+
+    for (const item of cards) {
+      container.appendChild(
+        el('div', { className: `kpi-card${item.warn ? ' warn' : ''}` }, [
+          el('span', { className: 'kpi-label', text: item.label }),
+          el('strong', { className: 'kpi-value', text: item.value }),
+        ]),
+      );
+    }
+  }
+
+  function syncYearFilterOptions(courses) {
+    const select = document.getElementById('admin-filter-year');
+    if (!select) return;
+    const prevValue = select.value || 'todos';
+    const years = getAvailableCourseYears(
+      (courses || []).map((c) => ({ startsAt: c.starts_at })),
+      [2027, 2026],
+    );
+    clearChildren(select);
+    select.appendChild(el('option', { value: 'todos', text: 'Todos os anos' }));
+    for (const year of years) {
+      select.appendChild(el('option', { value: String(year), text: String(year) }));
+    }
+    select.value = years.some((y) => String(y) === prevValue) ? prevValue : 'todos';
+  }
+
+  function getFilteredAdminCourses(courses) {
+    const query = normalizeSearchText(document.getElementById('admin-course-search')?.value || '');
+    const statusFilter = document.getElementById('admin-filter-status')?.value || 'todos';
+    const modalityFilter = document.getElementById('admin-filter-modality')?.value || 'todas';
+    const yearFilter = document.getElementById('admin-filter-year')?.value || 'todos';
+
+    return (courses || []).filter((course) => {
+      if (statusFilter !== 'todos' && course.status !== statusFilter) return false;
+      if (modalityFilter !== 'todas' && course.modality !== modalityFilter) return false;
+      if (yearFilter !== 'todos') {
+        const parts = course.starts_at ? getRecifeDateParts(course.starts_at) : null;
+        if (String(parts?.year ?? '') !== yearFilter) return false;
+      }
+      if (query) {
+        const haystack = normalizeSearchText([
+          course.title,
+          course.instructors,
+          course.instructor_name,
+          course.location,
+        ].filter(Boolean).join(' '));
+        if (!haystack.includes(query)) return false;
+      }
+      return true;
+    });
+  }
+
+  function renderCourses(courses, outboxSummary) {
     adminCourses = Array.isArray(courses) ? courses : [];
+    if (outboxSummary) currentOutboxSummary = outboxSummary;
     syncAutoTurmaNumber();
+    syncYearFilterOptions(adminCourses);
+    renderKpis(adminCourses, currentOutboxSummary);
+
+    const visibleCourses = getFilteredAdminCourses(adminCourses);
+    const countEl = document.getElementById('admin-courses-count');
+    if (countEl) {
+      countEl.textContent = `Exibindo ${visibleCourses.length} de ${adminCourses.length} turma(s)`;
+    }
+
     const container = document.getElementById('courses');
     clearChildren(container);
 
@@ -829,7 +1131,12 @@
       return;
     }
 
-    for (const course of adminCourses) {
+    if (!visibleCourses.length) {
+      container.appendChild(el('p', { className: 'empty', text: 'Nenhuma turma corresponde aos filtros selecionados.' }));
+      return;
+    }
+
+    for (const course of visibleCourses) {
       const enrolledCount = (course.inscritos || []).length;
       const limitText = course.capacity_limit ?? 'Não definido';
       const isFull = course.capacity_limit !== null && course.capacity_limit !== undefined && enrolledCount >= Number(course.capacity_limit);
@@ -964,7 +1271,7 @@
 
   async function reloadAdminCourses(sessionToken, successMessage) {
     const payload = await callPortalAuthWithSession({ action: 'admin_list_courses' }, sessionToken);
-    renderCourses(payload.courses || []);
+    renderCourses(payload.courses || [], payload.outboxSummary);
     setStatus(successMessage || 'Painel administrativo carregado com sucesso.', successMessage ? 'success' : '');
   }
 
@@ -1239,7 +1546,7 @@
         callPortalAuthWithSession({ action: 'admin_list_courses' }, session.token),
         loadAdminsList(session.token),
       ]);
-      renderCourses(payload.courses || []);
+      renderCourses(payload.courses || [], payload.outboxSummary);
       setStatus('Painel administrativo carregado com sucesso.');
     } catch (error) {
       const message = String(error?.message || '');
@@ -1260,7 +1567,75 @@
       const retryBtn = el('button', { type: 'button', className: 'btn', text: 'Tentar novamente' });
       retryBtn.addEventListener('click', () => {
         setStatus('Validando sessão administrativa...');
-        document.getElementById('ementa-form').addEventListener('submit', async (event) => {
+        document.getElementById('admin-sidebar-tabs').addEventListener('click', (event) => {
+    const tabBtn = event.target.closest('.sidebar-tab');
+    if (!tabBtn) return;
+    const target = tabBtn.dataset.sidebarTab;
+    document.querySelectorAll('#admin-sidebar-tabs .sidebar-tab').forEach((btn) => {
+      const isActive = btn.dataset.sidebarTab === target;
+      btn.classList.toggle('active', isActive);
+      btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
+    });
+    document.querySelectorAll('[data-sidebar-panel]').forEach((panel) => {
+      panel.hidden = panel.dataset.sidebarPanel !== target;
+    });
+  });
+
+  ['admin-course-search', 'admin-filter-status', 'admin-filter-modality', 'admin-filter-year'].forEach((id) => {
+    const elControl = document.getElementById(id);
+    if (!elControl) return;
+    elControl.addEventListener(id === 'admin-course-search' ? 'input' : 'change', () => {
+      renderCourses(adminCourses, currentOutboxSummary);
+    });
+  });
+
+  document.getElementById('ementa-cancel-edit-btn').addEventListener('click', resetEmentaFormMode);
+
+  document.getElementById('dynamic-ementas-list').addEventListener('click', async (event) => {
+    const editBtn = event.target.closest('.edit-ementa-btn');
+    if (editBtn) {
+      const item = dynamicEmentaCourses.find((e) => e.id === editBtn.dataset.ementaId);
+      if (!item) return;
+      editingEmentaId = item.id;
+      document.getElementById('ementa-nome').value = item.nome;
+      document.getElementById('ementa-texto').value = item.ementa;
+      document.getElementById('ementa-objetivo-geral').value = item.objetivoGeral;
+      document.getElementById('ementa-objetivos-intro').value = item.objetivosEspecificos?.intro || 'Ao final do curso, o aluno será capaz de:';
+      document.getElementById('ementa-objetivos-itens').value = (item.objetivosEspecificos?.itens || []).join('\n');
+      document.getElementById('new-ementa-heading').textContent = 'Editar ementa';
+      document.getElementById('ementa-submit-btn').textContent = 'Salvar ementa';
+      document.getElementById('ementa-cancel-edit-btn').hidden = false;
+      document.getElementById('ementa-nome').focus();
+      return;
+    }
+
+    const deleteBtn = event.target.closest('.delete-ementa-btn');
+    if (deleteBtn) {
+      const session = getStoredSession();
+      if (!session?.token) {
+        window.location.href = 'login.html';
+        return;
+      }
+      const nome = deleteBtn.dataset.ementaNome || 'esta ementa';
+      if (!window.confirm(`Deseja remover a ementa "${nome}" do catálogo?`)) return;
+      deleteBtn.disabled = true;
+      try {
+        await callPortalAuthWithSession({ action: 'admin_delete_ementa', id: deleteBtn.dataset.ementaId }, session.token);
+        dynamicEmentaCourses = dynamicEmentaCourses.filter((e) => e.id !== deleteBtn.dataset.ementaId);
+        ementaCourses = mergeEmentasCatalog(staticEmentaCourses, dynamicEmentaCourses);
+        const titleSelect = document.getElementById('course-title');
+        populateCourseTitleSelect(titleSelect, titleSelect.value);
+        renderDynamicEmentasList();
+        if (editingEmentaId === deleteBtn.dataset.ementaId) resetEmentaFormMode();
+        setStatus(`Ementa "${nome}" removida com sucesso.`, 'success');
+      } catch (error) {
+        deleteBtn.disabled = false;
+        setStatus(error.message || 'Não foi possível remover a ementa.', 'error');
+      }
+    }
+  });
+
+  document.getElementById('ementa-form').addEventListener('submit', async (event) => {
     event.preventDefault();
     const session = getStoredSession();
     if (!session?.token) {
@@ -1286,8 +1661,10 @@
     if (submitButton) submitButton.disabled = true;
 
     try {
+      const isEditing = Boolean(editingEmentaId);
       const result = await callPortalAuthWithSession({
-        action: 'admin_create_ementa',
+        action: isEditing ? 'admin_update_ementa' : 'admin_create_ementa',
+        ...(isEditing ? { id: editingEmentaId } : {}),
         nome,
         ementa,
         objetivoGeral,
@@ -1295,20 +1672,25 @@
         objetivosEspecificosItens,
       }, session.token);
 
-      const createdRecord = normalizeEmentaRecord(result.ementa);
-      if (createdRecord) {
-        dynamicEmentaCourses = [...dynamicEmentaCourses.filter((c) => c.id !== createdRecord.id), createdRecord];
+      const savedRecord = normalizeEmentaRecord(result.ementa);
+      if (savedRecord) {
+        dynamicEmentaCourses = [...dynamicEmentaCourses.filter((c) => c.id !== savedRecord.id), savedRecord];
         ementaCourses = mergeEmentasCatalog(staticEmentaCourses, dynamicEmentaCourses);
         const titleSelect = document.getElementById('course-title');
         populateCourseTitleSelect(titleSelect, titleSelect.value);
-        renderCourses(adminCourses);
+        renderDynamicEmentasList();
+        renderCourses(adminCourses, currentOutboxSummary);
       }
 
-      event.target.reset();
-      document.getElementById('ementa-objetivos-intro').value = 'Ao final do curso, o aluno será capaz de:';
-      setStatus(`Ementa "${nome}" criada com sucesso e já disponível no catálogo.`, 'success');
+      resetEmentaFormMode();
+      setStatus(
+        isEditing
+          ? `Ementa "${nome}" atualizada com sucesso.`
+          : `Ementa "${nome}" criada com sucesso e já disponível no catálogo.`,
+        'success',
+      );
     } catch (error) {
-      setStatus(error.message || 'Não foi possível criar a ementa.', 'error');
+      setStatus(error.message || 'Não foi possível salvar a ementa.', 'error');
     } finally {
       if (submitButton) submitButton.disabled = false;
     }
@@ -1567,6 +1949,74 @@
     }
   });
 
+  document.getElementById('admin-sidebar-tabs').addEventListener('click', (event) => {
+    const tabBtn = event.target.closest('.sidebar-tab');
+    if (!tabBtn) return;
+    const target = tabBtn.dataset.sidebarTab;
+    document.querySelectorAll('#admin-sidebar-tabs .sidebar-tab').forEach((btn) => {
+      const isActive = btn.dataset.sidebarTab === target;
+      btn.classList.toggle('active', isActive);
+      btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
+    });
+    document.querySelectorAll('[data-sidebar-panel]').forEach((panel) => {
+      panel.hidden = panel.dataset.sidebarPanel !== target;
+    });
+  });
+
+  ['admin-course-search', 'admin-filter-status', 'admin-filter-modality', 'admin-filter-year'].forEach((id) => {
+    const elControl = document.getElementById(id);
+    if (!elControl) return;
+    elControl.addEventListener(id === 'admin-course-search' ? 'input' : 'change', () => {
+      renderCourses(adminCourses, currentOutboxSummary);
+    });
+  });
+
+  document.getElementById('ementa-cancel-edit-btn').addEventListener('click', resetEmentaFormMode);
+
+  document.getElementById('dynamic-ementas-list').addEventListener('click', async (event) => {
+    const editBtn = event.target.closest('.edit-ementa-btn');
+    if (editBtn) {
+      const item = dynamicEmentaCourses.find((e) => e.id === editBtn.dataset.ementaId);
+      if (!item) return;
+      editingEmentaId = item.id;
+      document.getElementById('ementa-nome').value = item.nome;
+      document.getElementById('ementa-texto').value = item.ementa;
+      document.getElementById('ementa-objetivo-geral').value = item.objetivoGeral;
+      document.getElementById('ementa-objetivos-intro').value = item.objetivosEspecificos?.intro || 'Ao final do curso, o aluno será capaz de:';
+      document.getElementById('ementa-objetivos-itens').value = (item.objetivosEspecificos?.itens || []).join('\n');
+      document.getElementById('new-ementa-heading').textContent = 'Editar ementa';
+      document.getElementById('ementa-submit-btn').textContent = 'Salvar ementa';
+      document.getElementById('ementa-cancel-edit-btn').hidden = false;
+      document.getElementById('ementa-nome').focus();
+      return;
+    }
+
+    const deleteBtn = event.target.closest('.delete-ementa-btn');
+    if (deleteBtn) {
+      const session = getStoredSession();
+      if (!session?.token) {
+        window.location.href = 'login.html';
+        return;
+      }
+      const nome = deleteBtn.dataset.ementaNome || 'esta ementa';
+      if (!window.confirm(`Deseja remover a ementa "${nome}" do catálogo?`)) return;
+      deleteBtn.disabled = true;
+      try {
+        await callPortalAuthWithSession({ action: 'admin_delete_ementa', id: deleteBtn.dataset.ementaId }, session.token);
+        dynamicEmentaCourses = dynamicEmentaCourses.filter((e) => e.id !== deleteBtn.dataset.ementaId);
+        ementaCourses = mergeEmentasCatalog(staticEmentaCourses, dynamicEmentaCourses);
+        const titleSelect = document.getElementById('course-title');
+        populateCourseTitleSelect(titleSelect, titleSelect.value);
+        renderDynamicEmentasList();
+        if (editingEmentaId === deleteBtn.dataset.ementaId) resetEmentaFormMode();
+        setStatus(`Ementa "${nome}" removida com sucesso.`, 'success');
+      } catch (error) {
+        deleteBtn.disabled = false;
+        setStatus(error.message || 'Não foi possível remover a ementa.', 'error');
+      }
+    }
+  });
+
   document.getElementById('ementa-form').addEventListener('submit', async (event) => {
     event.preventDefault();
     const session = getStoredSession();
@@ -1593,8 +2043,10 @@
     if (submitButton) submitButton.disabled = true;
 
     try {
+      const isEditing = Boolean(editingEmentaId);
       const result = await callPortalAuthWithSession({
-        action: 'admin_create_ementa',
+        action: isEditing ? 'admin_update_ementa' : 'admin_create_ementa',
+        ...(isEditing ? { id: editingEmentaId } : {}),
         nome,
         ementa,
         objetivoGeral,
@@ -1602,20 +2054,25 @@
         objetivosEspecificosItens,
       }, session.token);
 
-      const createdRecord = normalizeEmentaRecord(result.ementa);
-      if (createdRecord) {
-        dynamicEmentaCourses = [...dynamicEmentaCourses.filter((c) => c.id !== createdRecord.id), createdRecord];
+      const savedRecord = normalizeEmentaRecord(result.ementa);
+      if (savedRecord) {
+        dynamicEmentaCourses = [...dynamicEmentaCourses.filter((c) => c.id !== savedRecord.id), savedRecord];
         ementaCourses = mergeEmentasCatalog(staticEmentaCourses, dynamicEmentaCourses);
         const titleSelect = document.getElementById('course-title');
         populateCourseTitleSelect(titleSelect, titleSelect.value);
-        renderCourses(adminCourses);
+        renderDynamicEmentasList();
+        renderCourses(adminCourses, currentOutboxSummary);
       }
 
-      event.target.reset();
-      document.getElementById('ementa-objetivos-intro').value = 'Ao final do curso, o aluno será capaz de:';
-      setStatus(`Ementa "${nome}" criada com sucesso e já disponível no catálogo.`, 'success');
+      resetEmentaFormMode();
+      setStatus(
+        isEditing
+          ? `Ementa "${nome}" atualizada com sucesso.`
+          : `Ementa "${nome}" criada com sucesso e já disponível no catálogo.`,
+        'success',
+      );
     } catch (error) {
-      setStatus(error.message || 'Não foi possível criar a ementa.', 'error');
+      setStatus(error.message || 'Não foi possível salvar a ementa.', 'error');
     } finally {
       if (submitButton) submitButton.disabled = false;
     }
