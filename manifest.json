@@ -1,0 +1,20 @@
+{
+  "name": "APPE — Academia de Polícia Penal de Pernambuco",
+  "short_name": "APPE",
+  "description": "Portal oficial de capacitação, inscrições em cursos e ementas da Academia de Polícia Penal de Pernambuco.",
+  "start_url": "/index.html",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#0F1147",
+  "theme_color": "#1C1F6B",
+  "lang": "pt-BR",
+  "icons": [
+    {
+      "src": "/IMG/APPE%20LOGO.png",
+      "sizes": "any",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

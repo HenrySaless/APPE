@@ -3,6 +3,7 @@ import { buildCorsHeaders, handleCors } from "../_shared/cors.ts"
 import { buildGoogleCalendarUrl } from "../_shared/google-calendar.ts"
 import { wakeNotificationOutbox } from "../_shared/outbox.ts"
 import { requireSession } from "../_shared/auth.ts"
+import { detectEnrollmentConflict, type ExistingEnrollmentForConflict } from "../_shared/enrollment-rules.ts"
 
 function formatCourseDate(value: string) {
   return new Intl.DateTimeFormat("pt-BR", {
@@ -65,6 +66,66 @@ Deno.serve(async (req) => {
     const { data: sessions, error: sessionsError } = await adminClient.from("portal_course_sessions")
       .select("starts_at,ends_at,location,sort_order").eq("course_id", courseId).order("sort_order").order("starts_at")
     if (sessionsError) throw sessionsError
+
+    const { data: userActiveEnrollments, error: activeEnrollError } = await adminClient
+      .from("course_enrollments")
+      .select("course_id, course_title")
+      .eq("user_id", session.user.id)
+      .eq("status", "active")
+    if (activeEnrollError) throw activeEnrollError
+
+    const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+    const enrolledCourseIds = [...new Set(
+      (userActiveEnrollments ?? [])
+        .map((row) => String(row.course_id ?? ""))
+        .filter((id) => UUID_PATTERN.test(id)),
+    )]
+
+    if (enrolledCourseIds.length > 0) {
+      const [enrolledCoursesRes, enrolledSessionsRes] = await Promise.all([
+        adminClient
+          .from("portal_courses")
+          .select("id, title, starts_at")
+          .in("id", enrolledCourseIds)
+          .is("archived_at", null),
+        adminClient
+          .from("portal_course_sessions")
+          .select("course_id, starts_at, ends_at")
+          .in("course_id", enrolledCourseIds),
+      ])
+      if (enrolledCoursesRes.error) throw enrolledCoursesRes.error
+      if (enrolledSessionsRes.error) throw enrolledSessionsRes.error
+
+      const sessionsByCourseId = new Map<string, Array<{ starts_at: string; ends_at: string }>>()
+      for (const row of enrolledSessionsRes.data ?? []) {
+        const key = String(row.course_id)
+        const list = sessionsByCourseId.get(key) ?? []
+        list.push({ starts_at: row.starts_at, ends_at: row.ends_at })
+        sessionsByCourseId.set(key, list)
+      }
+
+      const activeForCheck: ExistingEnrollmentForConflict[] = (enrolledCoursesRes.data ?? []).map((c) => ({
+        courseId: String(c.id),
+        title: String(c.title),
+        startsAt: c.starts_at ?? null,
+        sessions: sessionsByCourseId.get(String(c.id)) ?? [],
+      }))
+
+      const conflict = detectEnrollmentConflict(
+        { id: course.id, title: courseTitle, starts_at: course.starts_at },
+        sessions ?? [],
+        activeForCheck,
+      )
+      if (conflict) {
+        return jsonResponse({
+          error: conflict.message,
+          code: conflict.code,
+          conflictCourseTitle: conflict.conflictCourseTitle,
+          conflictDateLabel: conflict.conflictDateLabel ?? null,
+        }, { status: 409, headers: responseHeaders })
+      }
+    }
+
     const firstSession = sessions?.[0]
     const calendarDate = firstSession ? formatCourseDate(firstSession.starts_at) : courseDate
 

@@ -3,6 +3,12 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#1C1F6B">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="APPE">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="IMG/APPE LOGO.png">
 <title>Dashboard APPE</title>
 <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600&family=DM+Sans:wght@400;500;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles/portal-layout.css">
@@ -73,6 +79,8 @@
   import { clearChildren, el } from "./lib/dom.js";
   import { formatRecifeDateTime } from "./lib/date-utils.js";
   import { findEmentaCourseForTitle, mergeEmentasCatalog } from "./lib/ementas.js";
+  import { downloadCourseIcs } from "./lib/calendar-ics.js";
+  import { registerAppePwa } from "./lib/pwa.js";
 
   let ementasCatalog = [];
   let activeEnrollments = [];
@@ -170,6 +178,15 @@
         );
       }
 
+      actionButtons.push(
+        el('button', {
+          type: 'button',
+          className: 'mini-btn download-ics-btn',
+          text: 'Baixar .ics',
+          dataset: { courseId: item.course_id },
+        }),
+      );
+
       if (canCancel) {
         actionButtons.push(
           el('button', {
@@ -255,6 +272,16 @@
   }
 
   document.getElementById('enrollments').addEventListener('click', async (event) => {
+    const icsBtn = event.target.closest('.download-ics-btn');
+    if (icsBtn) {
+      const targetCourseId = icsBtn.dataset.courseId;
+      const enrollment = activeEnrollments.find((item) => String(item.course_id) === String(targetCourseId));
+      if (enrollment) {
+        downloadCourseIcs(enrollment);
+      }
+      return;
+    }
+
     const cancelBtn = event.target.closest('.cancel-enrollment-btn');
     if (!cancelBtn) return;
     const session = getStoredSession();
@@ -324,6 +351,7 @@
     window.location.href = 'login.html';
   });
 
+  registerAppePwa();
   bootDashboard();
 </script>
 </body>

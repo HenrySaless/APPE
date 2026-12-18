@@ -3,6 +3,12 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#1C1F6B">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="APPE">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="IMG/APPE LOGO.png">
 <title>APPE — Academia de Polícia Penal de Pernambuco</title>
 <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;600;700&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -186,6 +192,34 @@
     font-size: 0.95rem; line-height: 1.55;
   }
   .subscription-feedback.show { display: block; }
+  .subscription-feedback.error {
+    background: rgba(192,41,42,0.09); border-color: rgba(192,41,42,0.28); color: #8b1a1a; font-weight: 500;
+  }
+  .feedback-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.7rem; }
+  .feedback-action-btn {
+    display: inline-flex; align-items: center; gap: 6px; padding: 0.45rem 0.85rem; border-radius: 8px;
+    border: 1px solid rgba(28,31,107,0.22); background: #fff; color: var(--navy); font-size: 0.84rem;
+    font-weight: 600; cursor: pointer; text-decoration: none;
+  }
+  .feedback-action-btn:hover { background: rgba(28,31,107,0.06); }
+  .conflict-modal-backdrop {
+    position: fixed; inset: 0; z-index: 300; background: rgba(10,12,40,0.62); backdrop-filter: blur(4px);
+    display: none; align-items: center; justify-content: center; padding: 1.25rem;
+  }
+  .conflict-modal-backdrop.open { display: flex; }
+  .conflict-modal {
+    width: 100%; max-width: 480px; background: #fff; border-radius: 18px; padding: 1.6rem;
+    border: 1px solid rgba(192,41,42,0.25); box-shadow: 0 24px 60px rgba(0,0,0,0.28);
+    display: grid; gap: 0.85rem;
+  }
+  .conflict-modal-badge {
+    display: inline-flex; width: fit-content; align-items: center; gap: 6px; padding: 0.3rem 0.75rem;
+    border-radius: 999px; background: rgba(192,41,42,0.1); color: var(--red); font-size: 0.78rem;
+    font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em;
+  }
+  .conflict-modal h3 { font-family: 'Playfair Display', serif; font-size: 1.35rem; color: var(--navy); line-height: 1.25; }
+  .conflict-modal p { font-size: 0.96rem; color: var(--text); line-height: 1.6; }
+  .conflict-modal-actions { display: flex; flex-wrap: wrap; gap: 0.6rem; justify-content: flex-end; margin-top: 0.35rem; }
   .catalog-unavailable {
     grid-column: 1 / -1; text-align: center; padding: 3rem 1.5rem; border-radius: 16px;
     background: rgba(192,41,42,0.06); border: 1px solid rgba(192,41,42,0.2); color: var(--text);
@@ -298,6 +332,7 @@
     <div class="hero-actions">
       <a href="#cursos" class="btn-primary">Ver cursos</a>
       <div id="hero-auth-actions"><a href="login.html" class="btn-secondary">Fazer login para se inscrever</a></div>
+      <button type="button" class="btn-secondary" id="pwa-install-btn" hidden>Instalar aplicativo</button>
     </div>
     <div class="hero-stats">
       <div class="stat"><span class="stat-num">40+</span><span class="stat-label">Cursos na plataforma</span></div>
@@ -421,6 +456,18 @@
   <p class="footer-copy">© 2026 Academia de Polícia Penal de Pernambuco. Todos os direitos reservados.</p>
 </footer>
 
+<div class="conflict-modal-backdrop" id="enrollment-conflict-modal" role="alertdialog" aria-modal="true" aria-labelledby="conflict-modal-title" aria-describedby="conflict-modal-reason">
+  <div class="conflict-modal">
+    <span class="conflict-modal-badge">Atenção · Conflito detectado</span>
+    <h3 id="conflict-modal-title">Não foi possível concluir a inscrição</h3>
+    <p id="conflict-modal-reason"></p>
+    <div class="conflict-modal-actions">
+      <a class="btn-tertiary" href="dashboard.html">Ver meus cursos</a>
+      <button type="button" class="btn-primary" id="conflict-modal-close">Entendi</button>
+    </div>
+  </div>
+</div>
+
 <script src="appe.config.js"></script>
 <script type="module">
 import { callPortalFunction, callPortalAuthWithSession, getLoginMethodLabel } from "./lib/portal-auth.js";
@@ -436,6 +483,9 @@ import {
   getRecifeDateParts,
 } from "./lib/date-utils.js";
 import { findEmentaCourseForTitle, mergeEmentasCatalog } from "./lib/ementas.js";
+import { detectEnrollmentConflict } from "./lib/enrollment-rules.js";
+import { downloadCourseIcs } from "./lib/calendar-ics.js";
+import { registerAppePwa } from "./lib/pwa.js";
 
 let ONLINE = [];
 let PRESENCIAL = [];
@@ -594,7 +644,20 @@ async function subscribeCourse(course, page) {
   }
 
   if (isSubscribed(course)) {
-    showFeedback('Voce ja esta inscrito neste curso.');
+    const duplicateMsg = `Você já está inscrito em "${course.title}".`;
+    showFeedback(duplicateMsg, 'error');
+    showConflictAlert(duplicateMsg, 'Inscrição já registrada');
+    return;
+  }
+
+  const localConflict = detectEnrollmentConflict(
+    { id: course.id, title: course.title, startsAt: course.startsAt },
+    [],
+    currentEnrollments,
+  );
+  if (localConflict) {
+    showFeedback(localConflict.message, 'error');
+    showConflictAlert(localConflict.message);
     return;
   }
 
@@ -608,6 +671,7 @@ async function subscribeCourse(course, page) {
       course_title: course.title,
       course_mode: course.modality || page,
       course_date: course.data,
+      starts_at: course.startsAt,
       created_at: new Date().toISOString(),
     });
 
@@ -630,34 +694,91 @@ async function subscribeCourse(course, page) {
       window.open(payload.googleCalendarUrl, '_blank', 'noopener');
     }
 
-    showFeedback(message);
+    showFeedback(message, 'success', {
+      icsCourse: {
+        id: course.id,
+        title: course.title,
+        modality: course.modality || page,
+        location: course.local,
+        startsAt: course.startsAt,
+        dateLabel: course.data,
+      },
+      googleCalendarUrl: payload.googleCalendarUrl || null,
+    });
     await loadCoursesFromBackend();
     renderCourses(currentPage, currentPage === 'online' ? currentFilterOnline : currentFilterPresencial);
     updateAuthBanner();
   } catch (error) {
-    if ((error.message || '').includes('Voce ja esta inscrito neste curso.') && !isSubscribed(course)) {
+    const errMsg = error.message || 'Nao foi possivel inscrever no curso.';
+    if (errMsg.includes('Voce ja esta inscrito neste curso.') && !isSubscribed(course)) {
       currentEnrollments.unshift({
         course_id: courseId(course),
         course_title: course.title,
         course_mode: course.modality || page,
         course_date: course.data,
+        starts_at: course.startsAt,
         created_at: new Date().toISOString(),
       });
       updateAuthBanner();
       renderCourses(currentPage, currentPage === 'online' ? currentFilterOnline : currentFilterPresencial);
     }
-    if ((error.message || '').includes('Vagas encerradas')) {
+    if (errMsg.includes('Vagas encerradas')) {
       await loadCoursesFromBackend();
       renderCourses(currentPage, currentPage === 'online' ? currentFilterOnline : currentFilterPresencial);
     }
-    showFeedback(error.message || 'Nao foi possivel inscrever no curso.');
+    const isConflictError = /conflito de hor[aá]rio|outra turma deste mesmo curso|j[aá] est[aá] inscrito/i.test(errMsg);
+    showFeedback(errMsg, 'error');
+    if (isConflictError) {
+      showConflictAlert(errMsg);
+    }
   }
 }
 
-function showFeedback(message) {
+function showConflictAlert(reason, title = 'Não foi possível concluir a inscrição') {
+  const modal = document.getElementById('enrollment-conflict-modal');
+  const titleEl = document.getElementById('conflict-modal-title');
+  const reasonEl = document.getElementById('conflict-modal-reason');
+  if (!modal || !titleEl || !reasonEl) return;
+  titleEl.textContent = title;
+  reasonEl.textContent = reason;
+  modal.classList.add('open');
+  document.getElementById('conflict-modal-close')?.focus();
+}
+
+function closeConflictAlert() {
+  document.getElementById('enrollment-conflict-modal')?.classList.remove('open');
+}
+
+function showFeedback(message, type = 'success', extras = null) {
   const feedback = document.getElementById('subscription-feedback');
   if (!feedback) return;
-  feedback.textContent = message;
+  clearChildren(feedback);
+  feedback.appendChild(el('div', { text: message }));
+  if (extras?.icsCourse || extras?.googleCalendarUrl) {
+    const row = el('div', { className: 'feedback-actions' });
+    if (extras.icsCourse) {
+      row.appendChild(
+        el('button', {
+          type: 'button',
+          className: 'feedback-action-btn',
+          text: 'Baixar calendário (.ics)',
+          on: { click: () => downloadCourseIcs(extras.icsCourse) },
+        }),
+      );
+    }
+    if (extras.googleCalendarUrl) {
+      row.appendChild(
+        el('a', {
+          className: 'feedback-action-btn',
+          href: extras.googleCalendarUrl,
+          text: 'Abrir Google Agenda',
+          attrs: { target: '_blank', rel: 'noreferrer noopener' },
+        }),
+      );
+    }
+    feedback.appendChild(row);
+  }
+  feedback.classList.toggle('error', type === 'error');
   feedback.classList.add('show');
 }
 
@@ -1097,6 +1218,16 @@ async function bootPortal() {
     window.history.replaceState({}, document.title, window.location.pathname);
   }
 }
+
+document.getElementById('conflict-modal-close')?.addEventListener('click', closeConflictAlert);
+document.getElementById('enrollment-conflict-modal')?.addEventListener('click', (event) => {
+  if (event.target === event.currentTarget) closeConflictAlert();
+});
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') closeConflictAlert();
+});
+
+registerAppePwa({ installButtonId: 'pwa-install-btn' });
 
 bootPortal();
 

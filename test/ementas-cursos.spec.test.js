@@ -408,3 +408,96 @@ test('Onda 4: painel admin possui KPIs, abas laterais, busca/filtros de turmas e
   assert.match(adminHtml, /admin_update_ementa/);
   assert.match(adminHtml, /admin_delete_ementa/);
 });
+
+test('Detecção de conflito de horário e duplicidade de curso bloqueia com motivo claro', async () => {
+  const {
+    detectEnrollmentConflict,
+    normalizeBaseCourseName,
+  } = await import('../lib/enrollment-rules.js');
+
+  assert.equal(normalizeBaseCourseName('Pistola Glock G22 - T1'), 'pistola glock g22');
+  assert.equal(normalizeBaseCourseName('Pistola Glock G22 – Turma 2'), 'pistola glock g22');
+
+  const active = [
+    {
+      course_id: 'course-1',
+      course_title: 'Pistola Glock G22 - T1',
+      starts_at: '2027-03-10T11:00:00Z',
+      sessions: [{ starts_at: '2027-03-10T11:00:00Z', ends_at: '2027-03-10T15:00:00Z' }],
+    },
+  ];
+
+  const sameCourse = detectEnrollmentConflict(
+    { id: 'course-2', title: 'Pistola Glock G22 - T2', startsAt: '2027-04-20T11:00:00Z' },
+    [{ starts_at: '2027-04-20T11:00:00Z', ends_at: '2027-04-20T15:00:00Z' }],
+    active,
+  );
+  assert.equal(sameCourse?.code, 'SAME_COURSE_CONFLICT');
+  assert.match(sameCourse?.message || '', /outra turma deste mesmo curso/i);
+  assert.match(sameCourse?.message || '', /Pistola Glock G22 - T1/);
+
+  const scheduleConflict = detectEnrollmentConflict(
+    { id: 'course-3', title: 'Inteligência Prisional - T1', startsAt: '2027-03-10T13:00:00Z' },
+    [{ starts_at: '2027-03-10T13:00:00Z', ends_at: '2027-03-10T17:00:00Z' }],
+    active,
+  );
+  assert.equal(scheduleConflict?.code, 'SCHEDULE_CONFLICT');
+  assert.match(scheduleConflict?.message || '', /conflito de horário/i);
+  assert.match(scheduleConflict?.message || '', /Pistola Glock G22 - T1/);
+
+  const noConflict = detectEnrollmentConflict(
+    { id: 'course-4', title: 'Inteligência Prisional - T1', startsAt: '2027-03-12T11:00:00Z' },
+    [{ starts_at: '2027-03-12T11:00:00Z', ends_at: '2027-03-12T15:00:00Z' }],
+    active,
+  );
+  assert.equal(noConflict, null);
+
+  const portalEnroll = readText('supabase/functions/portal-enroll/index.ts');
+  const indexHtml = readText('index.html');
+  assert.match(portalEnroll, /detectEnrollmentConflict/);
+  assert.match(portalEnroll, /conflictCourseTitle/);
+  assert.match(indexHtml, /id="enrollment-conflict-modal"/);
+  assert.match(indexHtml, /showConflictAlert/);
+  assert.match(indexHtml, /detectEnrollmentConflict/);
+});
+
+test('Calendário .ics universal e PWA (manifest.json + sw.js) estão configurados corretamente', async () => {
+  const { buildCourseIcsContent, slugifyIcsFilename } = await import('../lib/calendar-ics.js');
+
+  const ics = buildCourseIcsContent({
+    id: 'abc-123',
+    title: 'Pistola Glock G22 - T1',
+    modality: 'presencial',
+    location: 'Estande APPE, Itaquitinga',
+    startsAt: '2027-05-15T11:00:00Z',
+    endsAt: '2027-05-15T15:00:00Z',
+    meetingUrl: 'https://meet.google.com/abc-defg-hij',
+  }, new Date('2027-05-01T12:00:00Z'));
+
+  assert.match(ics, /BEGIN:VCALENDAR/);
+  assert.match(ics, /BEGIN:VEVENT/);
+  assert.match(ics, /DTSTART:20270515T110000Z/);
+  assert.match(ics, /DTEND:20270515T150000Z/);
+  assert.match(ics, /SUMMARY:APPE - Pistola Glock G22 - T1/);
+  assert.match(ics, /LOCATION:Estande APPE\\, Itaquitinga/);
+  assert.match(ics, /BEGIN:VALARM/);
+  assert.match(ics, /END:VCALENDAR/);
+  assert.equal(slugifyIcsFilename('Inteligência Prisional - T1'), 'inteligencia-prisional-t1.ics');
+
+  const manifest = JSON.parse(readText('manifest.json'));
+  assert.equal(manifest.short_name, 'APPE');
+  assert.equal(manifest.display, 'standalone');
+  assert.ok(Array.isArray(manifest.icons) && manifest.icons.length >= 1);
+
+  const sw = readText('sw.js');
+  assert.match(sw, /self\.addEventListener\(["']fetch["']/);
+
+  const dashboard = readText('dashboard.html');
+  const indexHtml = readText('index.html');
+  assert.match(dashboard, /download-ics-btn/);
+  assert.match(dashboard, /downloadCourseIcs/);
+  assert.match(dashboard, /rel="manifest" href="manifest\.json"/);
+  assert.match(indexHtml, /rel="manifest" href="manifest\.json"/);
+  assert.match(indexHtml, /id="pwa-install-btn"/);
+  assert.match(indexHtml, /registerAppePwa/);
+});
