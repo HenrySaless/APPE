@@ -71,6 +71,15 @@ function normalizeText(value: unknown) {
   return String(value ?? "").trim()
 }
 
+function slugifyEmentaId(value: string) {
+  return String(value || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+}
+
 function isAuthUserAlreadyRegistered(error: unknown) {
   const message = typeof error === "object" && error !== null && "message" in error
     ? String(error.message).toLowerCase()
@@ -471,7 +480,10 @@ async function loadEnrollments(userId: string) {
   const rows = data ?? []
   if (!rows.length) return []
 
-  const courseIds = [...new Set(rows.map((item) => item.course_id).filter(Boolean))]
+  const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+  const courseIds = [...new Set(rows.map((item) => item.course_id).filter((id) => UUID_PATTERN.test(String(id || ""))))]
+  if (!courseIds.length) return []
+
   const { data: activeCourses, error: coursesError } = await adminClient
     .from("portal_courses")
     .select("id")
@@ -811,6 +823,15 @@ Deno.serve(async (req) => {
       return jsonResponse({ courses }, { headers: responseCors })
     }
 
+    if (action === "list_ementas") {
+      const { data, error } = await adminClient
+        .from("portal_ementas")
+        .select("id, nome, ementa, objetivo_geral, objetivos_especificos_intro, objetivos_especificos_itens, created_at")
+        .order("nome", { ascending: true })
+      if (error) throw error
+      return jsonResponse({ ementas: data ?? [] }, { headers: responseCors })
+    }
+
     if (action === "request_magic_link") {
       const email = normalizeEmail(body.email)
       const ipLimited = await enforceRateLimit(extractClientIp(req), {
@@ -1017,6 +1038,270 @@ Deno.serve(async (req) => {
       return jsonResponse({ courses }, { headers: responseCors })
     }
 
+    if (action === "admin_create_ementa") {
+      const { session, errorResponse } = await requireAdminWithAudit(req, action, requestId, responseCors)
+      if (errorResponse) return errorResponse; if (!session) return jsonResponse({ error: "Sessao invalida." }, { status: 401, headers: responseCors })
+
+      const nome = normalizeText(body.nome).replace(/\.+$/, "").trim()
+      const ementa = normalizeText(body.ementa)
+      const objetivoGeral = normalizeText(body.objetivoGeral)
+      const objetivosEspecificosIntro = normalizeText(body.objetivosEspecificosIntro) || "Ao final do curso, o aluno será capaz de:"
+      const rawItens = Array.isArray(body.objetivosEspecificosItens) ? body.objetivosEspecificosItens : []
+      const objetivosEspecificosItens = rawItens
+        .map((item: unknown) => normalizeText(item).replace(/^[•●▪\-*]\s*/, "").trim())
+        .filter((item: string) => item.length > 0)
+
+      if (nome.length < 3 || ementa.length < 10 || objetivoGeral.length < 10 || objetivosEspecificosItens.length === 0) {
+        return jsonResponse(
+          { error: "Preencha nome do curso, ementa, objetivo geral e pelo menos um objetivo específico." },
+          { status: 400, headers: responseCors },
+        )
+      }
+
+      const id = slugifyEmentaId(nome)
+      if (!id) {
+        return jsonResponse({ error: "Nome do curso inválido para gerar identificador." }, { status: 400, headers: responseCors })
+      }
+
+      const { data: existing, error: existingError } = await adminClient
+        .from("portal_ementas")
+        .select("id")
+        .eq("id", id)
+        .maybeSingle()
+      if (existingError) throw existingError
+      if (existing) {
+        return jsonResponse({ error: "Já existe uma ementa cadastrada com este nome." }, { status: 409, headers: responseCors })
+      }
+
+      const { data: created, error: insertError } = await adminClient
+        .from("portal_ementas")
+        .insert({
+          id,
+          nome,
+          ementa,
+          objetivo_geral: objetivoGeral,
+          objetivos_especificos_intro: objetivosEspecificosIntro,
+          objetivos_especificos_itens: objetivosEspecificosItens,
+          created_by: session.user.id,
+        })
+        .select("id, nome, ementa, objetivo_geral, objetivos_especificos_intro, objetivos_especificos_itens, created_at")
+        .single()
+      if (insertError) throw insertError
+
+      await recordAuditLog(adminClient, {
+        actorUserId: session.user.id,
+        actorRole: "admin",
+        action: "ementa_created",
+        entityType: "portal_ementa",
+        entityId: created.id,
+        requestId,
+        afterData: { id: created.id, nome: created.nome },
+        outcome: "success",
+      })
+
+      return jsonResponse({ success: true, ementa: created }, { headers: responseCors })
+    }
+
+    if (action === "admin_list_admins") {
+      const { session, errorResponse } = await requireAdminWithAudit(req, action, requestId, responseCors)
+      if (errorResponse) return errorResponse; if (!session) return jsonResponse({ error: "Sessao invalida." }, { status: 401, headers: responseCors })
+
+      const { data: roleRows, error: rolesError } = await adminClient
+        .from("portal_user_roles")
+        .select("user_id, granted_at, reason")
+        .eq("role_key", "admin")
+        .is("revoked_at", null)
+        .order("granted_at", { ascending: true })
+      if (rolesError) throw rolesError
+
+      const userIds = [...new Set((roleRows ?? []).map((r) => r.user_id).filter(Boolean))]
+      if (!userIds.length) {
+        return jsonResponse({ admins: [], currentUserId: session.user.id }, { headers: responseCors })
+      }
+
+      const { data: usersData, error: usersError } = await adminClient
+        .from("portal_users")
+        .select("id, nome_completo, email, matricula, account_status")
+        .in("id", userIds)
+      if (usersError) throw usersError
+
+      const userMap = new Map((usersData ?? []).map((u) => [u.id, u]))
+      const admins = (roleRows ?? [])
+        .map((role) => {
+          const user = userMap.get(role.user_id)
+          if (!user || !isAccountActive(user)) return null
+          return {
+            id: user.id,
+            nome_completo: user.nome_completo,
+            email: user.email,
+            matricula: user.matricula,
+            granted_at: role.granted_at,
+          }
+        })
+        .filter(Boolean)
+
+      return jsonResponse({ admins, currentUserId: session.user.id }, { headers: responseCors })
+    }
+
+    if (action === "admin_lookup_user_by_matricula") {
+      const { session, errorResponse } = await requireAdminWithAudit(req, action, requestId, responseCors)
+      if (errorResponse) return errorResponse; if (!session) return jsonResponse({ error: "Sessao invalida." }, { status: 401, headers: responseCors })
+
+      const matricula = normalizeText(body.matricula)
+      if (!MATRICULA_PATTERN.test(matricula)) {
+        return jsonResponse({ error: "Use o formato 123456789/01 para a matrícula." }, { status: 400, headers: responseCors })
+      }
+
+      const { data: user, error: userError } = await adminClient
+        .from("portal_users")
+        .select("id, nome_completo, email, matricula, account_status")
+        .eq("matricula", matricula)
+        .maybeSingle()
+      if (userError) throw userError
+      if (!user) {
+        return jsonResponse({ error: "Nenhum usuário encontrado com esta matrícula." }, { status: 404, headers: responseCors })
+      }
+
+      const { data: activeAdminRole, error: roleError } = await adminClient
+        .from("portal_user_roles")
+        .select("id")
+        .eq("user_id", user.id)
+        .eq("role_key", "admin")
+        .is("revoked_at", null)
+        .maybeSingle()
+      if (roleError) throw roleError
+
+      return jsonResponse({
+        user: {
+          id: user.id,
+          nome_completo: user.nome_completo,
+          email: user.email,
+          matricula: user.matricula,
+          account_status: user.account_status,
+          isAdmin: Boolean(activeAdminRole),
+        },
+      }, { headers: responseCors })
+    }
+
+    if (action === "admin_grant_admin_role") {
+      const { session, errorResponse } = await requireAdminWithAudit(req, action, requestId, responseCors)
+      if (errorResponse) return errorResponse; if (!session) return jsonResponse({ error: "Sessao invalida." }, { status: 401, headers: responseCors })
+
+      const userId = normalizeText(body.userId)
+      const matricula = normalizeText(body.matricula)
+      if (!userId && !MATRICULA_PATTERN.test(matricula)) {
+        return jsonResponse({ error: "Informe um usuário ou matrícula válida." }, { status: 400, headers: responseCors })
+      }
+
+      const userQuery = adminClient
+        .from("portal_users")
+        .select("id, nome_completo, email, matricula, account_status")
+      const { data: targetUser, error: userError } = userId
+        ? await userQuery.eq("id", userId).maybeSingle()
+        : await userQuery.eq("matricula", matricula).maybeSingle()
+      if (userError) throw userError
+      if (!targetUser) {
+        return jsonResponse({ error: "Usuário não encontrado." }, { status: 404, headers: responseCors })
+      }
+      if (!isAccountActive(targetUser)) {
+        return jsonResponse({ error: "Não é possível conceder acesso admin para conta suspensa ou anonimizada." }, { status: 400, headers: responseCors })
+      }
+
+      const { data: existingRole, error: existingError } = await adminClient
+        .from("portal_user_roles")
+        .select("id")
+        .eq("user_id", targetUser.id)
+        .eq("role_key", "admin")
+        .is("revoked_at", null)
+        .maybeSingle()
+      if (existingError) throw existingError
+
+      if (!existingRole) {
+        const { error: insertError } = await adminClient
+          .from("portal_user_roles")
+          .insert({
+            user_id: targetUser.id,
+            role_key: "admin",
+            granted_by: session.user.id,
+            reason: "Concedido pelo painel administrativo.",
+          })
+        if (insertError && !isUniqueViolation(insertError, "portal_user_roles_active_unique")) {
+          throw insertError
+        }
+
+        await recordAuditLog(adminClient, {
+          actorUserId: session.user.id,
+          actorRole: "admin",
+          action: "admin_role_granted",
+          entityType: "portal_user",
+          entityId: targetUser.id,
+          requestId,
+          afterData: { role_key: "admin", matricula: targetUser.matricula },
+          outcome: "success",
+        })
+      }
+
+      return jsonResponse({
+        success: true,
+        user: {
+          id: targetUser.id,
+          nome_completo: targetUser.nome_completo,
+          matricula: targetUser.matricula,
+          isAdmin: true,
+        },
+      }, { headers: responseCors })
+    }
+
+    if (action === "admin_revoke_admin_role") {
+      const { session, errorResponse } = await requireAdminWithAudit(req, action, requestId, responseCors)
+      if (errorResponse) return errorResponse; if (!session) return jsonResponse({ error: "Sessao invalida." }, { status: 401, headers: responseCors })
+
+      const targetUserId = normalizeText(body.userId)
+      if (!targetUserId) {
+        return jsonResponse({ error: "Usuário inválido." }, { status: 400, headers: responseCors })
+      }
+
+      if (targetUserId === session.user.id) {
+        return jsonResponse({ error: "Você não pode remover seu próprio acesso de administrador." }, { status: 400, headers: responseCors })
+      }
+
+      const { count: activeAdminCount, error: countError } = await adminClient
+        .from("portal_user_roles")
+        .select("id", { count: "exact", head: true })
+        .eq("role_key", "admin")
+        .is("revoked_at", null)
+      if (countError) throw countError
+      if ((activeAdminCount ?? 0) <= 1) {
+        return jsonResponse({ error: "Não é possível remover o último administrador ativo." }, { status: 400, headers: responseCors })
+      }
+
+      const { data: revokedRows, error: revokeError } = await adminClient
+        .from("portal_user_roles")
+        .update({ revoked_at: new Date().toISOString() })
+        .eq("user_id", targetUserId)
+        .eq("role_key", "admin")
+        .is("revoked_at", null)
+        .select("id")
+      if (revokeError) throw revokeError
+      if (!revokedRows?.length) {
+        return jsonResponse({ error: "Este usuário não possui papel de administrador ativo." }, { status: 404, headers: responseCors })
+      }
+
+      await recordAuditLog(adminClient, {
+        actorUserId: session.user.id,
+        actorRole: "admin",
+        action: "admin_role_revoked",
+        entityType: "portal_user",
+        entityId: targetUserId,
+        requestId,
+        beforeData: { role_key: "admin" },
+        afterData: { revoked: true },
+        outcome: "success",
+      })
+
+      return jsonResponse({ success: true }, { headers: responseCors })
+    }
+
     if (action === "admin_search_users") {
       const { session, errorResponse } = await requireAdminWithAudit(req, action, requestId, responseCors)
       if (errorResponse) return errorResponse; if (!session) return jsonResponse({ error: "Sessao invalida." }, { status: 401, headers: responseCors })
@@ -1116,7 +1401,16 @@ Deno.serve(async (req) => {
       const { data: enrollmentId, error } = await adminClient.rpc("portal_admin_add_enrollment", {
         p_course_id: courseId, p_user_id: userId, p_actor_user_id: session.user.id, p_request_id: requestId,
       })
-      if (error) throw error
+      if (error) {
+        const msg = String(error.message || "")
+        if (error.code === "P0001" && msg) {
+          const friendly = msg.includes("Vagas encerradas")
+            ? "Vagas encerradas para este curso. Reabra as vagas ou aumente o limite antes de inscrever o servidor."
+            : msg
+          return jsonResponse({ error: friendly }, { status: 409, headers: responseCors })
+        }
+        throw error
+      }
       wakeNotificationOutbox(requestId)
       return jsonResponse({ success: true, enrollmentId }, { headers: responseCors })
     }
@@ -1212,7 +1506,16 @@ Deno.serve(async (req) => {
         return jsonResponse({ error: "Dados do curso invalidos." }, { status: 400, headers: responseCors })
       }
 
-      const course = await updateCourseStatusAsAdmin(courseId, status)
+      let course: PortalCourse
+      try {
+        course = await updateCourseStatusAsAdmin(courseId, status)
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : ""
+        if (msg.includes("Capacidade máxima de vagas atingida")) {
+          return jsonResponse({ error: msg }, { status: 400, headers: responseCors })
+        }
+        throw err
+      }
       await recordAuditLog(adminClient, {
         actorUserId: session.user.id,
         actorRole: "admin",

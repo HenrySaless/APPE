@@ -7,7 +7,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600&family=DM+Sans:wght@400;500;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles/portal-layout.css">
 <style>
-  :root { --container-max: 1080px; }
+  :root { --container-max: 1160px; }
   .status {
     border-radius: 14px;
     padding: 0.9rem 1rem;
@@ -17,18 +17,71 @@
   }
   .status.error { background: rgba(192,41,42,0.12); color: var(--red); }
   .status.success { background: rgba(22,101,52,0.12); color: #166534; }
-  .courses { display: grid; gap: 1rem; }
+  .courses { display: grid; gap: 1rem; min-width: 0; }
   .admin-grid {
     display: grid;
-    grid-template-columns: minmax(320px, 380px) 1fr;
-    gap: 1rem;
+    grid-template-columns: minmax(300px, 360px) minmax(0, 1fr);
+    gap: 1.25rem;
     align-items: start;
+  }
+  .admin-sidebar {
+    display: grid;
+    gap: 1rem;
+    min-width: 0;
+  }
+  .lookup-row {
+    display: flex;
+    gap: 0.5rem;
+    align-items: stretch;
+  }
+  .lookup-row input {
+    flex: 1;
+    min-width: 0;
+  }
+  .lookup-result {
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 0.85rem;
+    background: #fff;
+    margin-bottom: 1rem;
+    display: grid;
+    gap: 0.5rem;
+  }
+  .admin-users-list {
+    display: grid;
+    gap: 0.65rem;
+    margin-top: 0.5rem;
+  }
+  .admin-user-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.65rem;
+    padding: 0.7rem 0.8rem;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: #fff;
+  }
+  .admin-user-meta {
+    display: grid;
+    gap: 0.15rem;
+    min-width: 0;
+  }
+  .admin-user-meta strong {
+    color: var(--navy);
+    font-size: 0.9rem;
+  }
+  .admin-user-meta span {
+    color: var(--muted);
+    font-size: 0.8rem;
   }
   .admin-panel {
     background: rgba(255,255,255,0.86);
     border: 1px solid var(--line);
     border-radius: 18px;
     padding: 1rem;
+    min-width: 0;
+    overflow-wrap: break-word;
   }
   .admin-panel h2 {
     color: var(--navy);
@@ -45,6 +98,7 @@
     flex-direction: column;
     gap: 0.4rem;
     margin-bottom: 0.9rem;
+    min-width: 0;
   }
   .field label {
     color: var(--navy);
@@ -52,11 +106,17 @@
     font-weight: 700;
   }
   .field input, .field textarea, .field select {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
     border-radius: 12px;
     border: 1px solid var(--line);
     padding: 0.8rem 0.9rem;
     font: inherit;
     background: #fff;
+  }
+  .field select {
+    text-overflow: ellipsis;
   }
   .field textarea {
     min-height: 90px;
@@ -72,6 +132,8 @@
     border: 1px solid var(--line);
     border-radius: 18px;
     padding: 1rem;
+    min-width: 0;
+    overflow-wrap: break-word;
   }
   .course-header {
     display: flex;
@@ -183,6 +245,7 @@
     display: grid;
     gap: 0.65rem;
     margin-top: 0.85rem;
+    min-width: 0;
   }
   .course-edit-form label {
     display: grid;
@@ -190,16 +253,23 @@
     color: var(--navy);
     font-size: 0.85rem;
     font-weight: 700;
+    min-width: 0;
   }
   .course-edit-form input,
   .course-edit-form textarea,
   .course-edit-form select {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
     border-radius: 10px;
     border: 1px solid var(--line);
     padding: 0.6rem 0.75rem;
     font: inherit;
     font-weight: 400;
     background: #fff;
+  }
+  .course-edit-form select {
+    text-overflow: ellipsis;
   }
   .course-edit-form textarea {
     min-height: 76px;
@@ -249,9 +319,9 @@
     opacity: 0.6;
     cursor: wait;
   }
-  @media (max-width: 900px) {
+  @media (max-width: 960px) {
     .admin-grid {
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
     }
   }
 </style>
@@ -270,8 +340,9 @@
     <p class="status" id="status">Validando sessão administrativa...</p>
 
     <div class="admin-grid">
-      <section class="admin-panel">
-        <h2>Novo curso</h2>
+      <div class="admin-sidebar">
+        <section class="admin-panel">
+          <h2>Novo curso</h2>
         <p>Crie um curso novo escolhendo um curso disponível na ementa. Resumo, objetivo geral e conteúdo programático são preenchidos automaticamente.</p>
 
         <form id="course-form">
@@ -337,13 +408,69 @@
         </form>
       </section>
 
+      <section class="admin-panel" aria-labelledby="new-ementa-heading">
+        <h2 id="new-ementa-heading">Nova ementa</h2>
+        <p>Cadastre uma nova ementa completa. Ela ficará disponível imediatamente em Ementas e na criação de novos cursos.</p>
+
+        <form id="ementa-form">
+          <div class="field">
+            <label for="ementa-nome">Nome do curso</label>
+            <input id="ementa-nome" name="ementaNome" type="text" placeholder="Ex.: Gestão Operacional Prisional" required>
+          </div>
+
+          <div class="field">
+            <label for="ementa-texto">Ementa</label>
+            <textarea id="ementa-texto" name="ementaTexto" placeholder="Descreva a ementa completa do curso" required></textarea>
+          </div>
+
+          <div class="field">
+            <label for="ementa-objetivo-geral">Objetivo geral</label>
+            <textarea id="ementa-objetivo-geral" name="ementaObjetivoGeral" placeholder="Descreva o objetivo geral do curso" required></textarea>
+          </div>
+
+          <div class="field">
+            <label for="ementa-objetivos-intro">Introdução dos objetivos específicos</label>
+            <input id="ementa-objetivos-intro" name="ementaObjetivosIntro" type="text" value="Ao final do curso, o aluno será capaz de:" required>
+          </div>
+
+          <div class="field">
+            <label for="ementa-objetivos-itens">Objetivos específicos (um por linha)</label>
+            <textarea id="ementa-objetivos-itens" name="ementaObjetivosItens" placeholder="Compreender os fundamentos...&#10;Aplicar os procedimentos..." required></textarea>
+            <span class="helper">Escreva cada objetivo específico em uma linha separada.</span>
+          </div>
+
+          <button class="btn primary" type="submit">Criar ementa</button>
+        </form>
+      </section>
+
+      <section class="admin-panel" id="admin-roles-panel" aria-labelledby="admins-heading">
+        <h2 id="admins-heading">Administradores</h2>
+        <p>Localize um servidor pela matrícula para conceder acesso total ao painel administrativo ou remova permissões de administrador.</p>
+
+        <form id="admin-lookup-form" class="field">
+          <label for="admin-matricula">Matrícula do servidor</label>
+          <div class="lookup-row">
+            <input id="admin-matricula" name="matricula" type="text" placeholder="123456789/01" autocomplete="off" required>
+            <button class="toggle-btn" type="submit">Localizar</button>
+          </div>
+        </form>
+
+        <div id="admin-lookup-result" hidden></div>
+
+        <div>
+          <strong style="color: var(--navy); font-size: 0.88rem;">Administradores ativos</strong>
+          <div id="admins-list" class="admin-users-list"></div>
+        </div>
+      </section>
+      </div>
+
       <section class="courses" id="courses"></section>
     </div>
   </main>
 
 <script src="appe.config.js"></script>
 <script type="module">
-  import { callPortalAuthWithSession, functionsBaseUrl, supabaseAnonKey } from "./lib/portal-auth.js";
+  import { callPortalAuth, callPortalAuthWithSession, functionsBaseUrl, supabaseAnonKey } from "./lib/portal-auth.js";
   import { getStoredSession, setStoredSession, clearStoredSession } from "./lib/portal-session.js";
   import { clearChildren, el } from "./lib/dom.js";
   import { formatRecifeDateTime } from "./lib/date-utils.js";
@@ -353,12 +480,17 @@
     findEmentaCourseForTitle,
     formatCourseTitleWithTurma,
     getNextTurmaNumber,
-    sortCoursesAlphabetically,
+    mergeEmentasCatalog,
+    normalizeEmentaRecord,
+    parseSpecificObjectivesInput,
     stripTrailingDot,
   } from "./lib/ementas.js";
 
+  let staticEmentaCourses = [];
+  let dynamicEmentaCourses = [];
   let ementaCourses = [];
   let adminCourses = [];
+  let currentAdminUserId = null;
 
   function syncAutoTurmaNumber() {
     const titleSelect = document.getElementById('course-title');
@@ -383,11 +515,21 @@
   async function loadEmentaCatalog() {
     const titleSelect = document.getElementById('course-title');
     try {
-      const response = await fetch('data/cursos.json', { cache: 'no-cache' });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const raw = await response.json();
-      if (!Array.isArray(raw) || raw.length === 0) throw new Error('Catálogo vazio');
-      ementaCourses = sortCoursesAlphabetically(raw);
+      const [staticRes, dynamicRes] = await Promise.allSettled([
+        fetch('data/cursos.json', { cache: 'no-cache' }).then((r) => {
+          if (!r.ok) throw new Error(`HTTP ${r.status}`);
+          return r.json();
+        }),
+        callPortalAuth({ action: 'list_ementas' }).then((p) => (Array.isArray(p?.ementas) ? p.ementas : [])),
+      ]);
+
+      if (staticRes.status !== 'fulfilled' || !Array.isArray(staticRes.value) || staticRes.value.length === 0) {
+        throw new Error('Catálogo estático indisponível');
+      }
+
+      staticEmentaCourses = staticRes.value;
+      dynamicEmentaCourses = dynamicRes.status === 'fulfilled' ? dynamicRes.value : [];
+      ementaCourses = mergeEmentasCatalog(staticEmentaCourses, dynamicEmentaCourses);
       populateCourseTitleSelect(titleSelect);
     } catch {
       ementaCourses = [];
@@ -396,6 +538,96 @@
       titleSelect.disabled = true;
       setStatus('Não foi possível carregar o catálogo de ementas.', 'error');
     }
+  }
+
+  function renderAdminsList(admins) {
+    const container = document.getElementById('admins-list');
+    clearChildren(container);
+
+    if (!admins.length) {
+      container.appendChild(el('p', { className: 'empty', text: 'Nenhum administrador encontrado.' }));
+      return;
+    }
+
+    const canRevoke = admins.length > 1;
+    for (const admin of admins) {
+      const isSelf = admin.id === currentAdminUserId;
+      const meta = el('div', { className: 'admin-user-meta' }, [
+        el('strong', { text: isSelf ? `${admin.nome_completo} (Você)` : admin.nome_completo }),
+        el('span', { text: `Matrícula: ${admin.matricula}` }),
+      ]);
+
+      const actions = [];
+      if (!isSelf) {
+        actions.push(
+          el('button', {
+            type: 'button',
+            className: 'danger-btn revoke-admin-btn',
+            text: 'Remover admin',
+            disabled: !canRevoke,
+            title: !canRevoke ? 'Não é possível remover o último administrador ativo.' : '',
+            dataset: {
+              userId: admin.id,
+              userName: admin.nome_completo,
+            },
+          }),
+        );
+      }
+
+      container.appendChild(el('div', { className: 'admin-user-row' }, [meta, ...actions]));
+    }
+  }
+
+  async function loadAdminsList(sessionToken) {
+    try {
+      const payload = await callPortalAuthWithSession({ action: 'admin_list_admins' }, sessionToken);
+      currentAdminUserId = payload.currentUserId || currentAdminUserId;
+      renderAdminsList(payload.admins || []);
+    } catch (error) {
+      const container = document.getElementById('admins-list');
+      clearChildren(container);
+      container.appendChild(el('p', { className: 'empty', text: error.message || 'Não foi possível carregar administradores.' }));
+    }
+  }
+
+  function renderAdminLookupResult(user) {
+    const container = document.getElementById('admin-lookup-result');
+    clearChildren(container);
+
+    if (!user) {
+      container.hidden = true;
+      return;
+    }
+
+    const children = [
+      el('div', { className: 'admin-user-meta' }, [
+        el('strong', { text: user.nome_completo }),
+        el('span', { text: `Matrícula: ${user.matricula}` }),
+      ]),
+    ];
+
+    if (user.account_status && user.account_status !== 'active') {
+      children.push(el('span', { className: 'pill closed', text: `Conta ${user.account_status} (bloqueada)` }));
+    } else if (user.isAdmin) {
+      children.push(el('span', { className: 'pill', text: 'Já possui acesso de administrador' }));
+    } else {
+      children.push(
+        el('button', {
+          type: 'button',
+          className: 'btn primary grant-admin-btn',
+          text: 'Permitir acesso admin',
+          dataset: {
+            userId: user.id,
+            userName: user.nome_completo,
+            matricula: user.matricula,
+          },
+        }),
+      );
+    }
+
+    container.className = 'lookup-result';
+    container.hidden = false;
+    for (const child of children) container.appendChild(child);
   }
 
   function setStatus(message, type) {
@@ -611,10 +843,17 @@
         },
       });
 
+      const isAddEnrollmentDisabled = course.status === 'encerrado' || isFull;
       const addEnrollmentButton = el('button', {
         type: 'button',
         className: 'toggle-btn add-enrollment-btn',
         text: '+ Inscrever servidor',
+        disabled: isAddEnrollmentDisabled,
+        title: course.status === 'encerrado'
+          ? 'Curso com vagas encerradas. Reabra as vagas para inscrever um servidor.'
+          : isFull
+            ? 'Limite máximo de vagas atingido. Aumente o limite para inscrever um servidor.'
+            : '',
         dataset: {
           courseId: course.id,
           courseTitle: course.title,
@@ -990,6 +1229,7 @@
       const [, payload] = await Promise.all([
         loadEmentaCatalog(),
         callPortalAuthWithSession({ action: 'admin_list_courses' }, session.token),
+        loadAdminsList(session.token),
       ]);
       renderCourses(payload.courses || []);
       setStatus('Painel administrativo carregado com sucesso.');
@@ -1012,7 +1252,149 @@
       const retryBtn = el('button', { type: 'button', className: 'btn', text: 'Tentar novamente' });
       retryBtn.addEventListener('click', () => {
         setStatus('Validando sessão administrativa...');
-        boot();
+        document.getElementById('ementa-form').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const session = getStoredSession();
+    if (!session?.token) {
+      window.location.href = 'login.html';
+      return;
+    }
+
+    const nome = stripTrailingDot(document.getElementById('ementa-nome').value);
+    const ementa = document.getElementById('ementa-texto').value.trim();
+    const objetivoGeral = document.getElementById('ementa-objetivo-geral').value.trim();
+    const objetivosEspecificosIntro = document.getElementById('ementa-objetivos-intro').value.trim()
+      || 'Ao final do curso, o aluno será capaz de:';
+    const objetivosEspecificosItens = parseSpecificObjectivesInput(
+      document.getElementById('ementa-objetivos-itens').value,
+    );
+
+    if (nome.length < 3 || ementa.length < 10 || objetivoGeral.length < 10 || !objetivosEspecificosItens.length) {
+      setStatus('Preencha nome do curso, ementa, objetivo geral e ao menos um objetivo específico.', 'error');
+      return;
+    }
+
+    const submitButton = event.target.querySelector('button[type="submit"]');
+    if (submitButton) submitButton.disabled = true;
+
+    try {
+      const result = await callPortalAuthWithSession({
+        action: 'admin_create_ementa',
+        nome,
+        ementa,
+        objetivoGeral,
+        objetivosEspecificosIntro,
+        objetivosEspecificosItens,
+      }, session.token);
+
+      const createdRecord = normalizeEmentaRecord(result.ementa);
+      if (createdRecord) {
+        dynamicEmentaCourses = [...dynamicEmentaCourses.filter((c) => c.id !== createdRecord.id), createdRecord];
+        ementaCourses = mergeEmentasCatalog(staticEmentaCourses, dynamicEmentaCourses);
+        const titleSelect = document.getElementById('course-title');
+        populateCourseTitleSelect(titleSelect, titleSelect.value);
+        renderCourses(adminCourses);
+      }
+
+      event.target.reset();
+      document.getElementById('ementa-objetivos-intro').value = 'Ao final do curso, o aluno será capaz de:';
+      setStatus(`Ementa "${nome}" criada com sucesso e já disponível no catálogo.`, 'success');
+    } catch (error) {
+      setStatus(error.message || 'Não foi possível criar a ementa.', 'error');
+    } finally {
+      if (submitButton) submitButton.disabled = false;
+    }
+  });
+
+  document.getElementById('admin-lookup-form').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const session = getStoredSession();
+    if (!session?.token) {
+      window.location.href = 'login.html';
+      return;
+    }
+
+    const matriculaInput = document.getElementById('admin-matricula');
+    const matricula = matriculaInput.value.trim();
+    if (!matricula) return;
+
+    renderAdminLookupResult(null);
+    try {
+      const payload = await callPortalAuthWithSession({
+        action: 'admin_lookup_user_by_matricula',
+        matricula,
+      }, session.token);
+      renderAdminLookupResult(payload.user || null);
+      setStatus(`Usuário "${payload.user?.nome_completo}" localizado pela matrícula.`, '');
+    } catch (error) {
+      renderAdminLookupResult(null);
+      setStatus(error.message || 'Não foi possível localizar o usuário.', 'error');
+    }
+  });
+
+  document.getElementById('admin-roles-panel').addEventListener('click', async (event) => {
+    const grantBtn = event.target.closest('.grant-admin-btn');
+    if (grantBtn) {
+      const session = getStoredSession();
+      if (!session?.token) {
+        window.location.href = 'login.html';
+        return;
+      }
+
+      const userName = grantBtn.dataset.userName || 'este servidor';
+      grantBtn.disabled = true;
+      grantBtn.textContent = 'Concedendo...';
+
+      try {
+        await callPortalAuthWithSession({
+          action: 'admin_grant_admin_role',
+          userId: grantBtn.dataset.userId,
+        }, session.token);
+        renderAdminLookupResult(null);
+        document.getElementById('admin-lookup-form').reset();
+        await loadAdminsList(session.token);
+        setStatus(`Acesso de administrador concedido para ${userName}.`, 'success');
+      } catch (error) {
+        grantBtn.disabled = false;
+        grantBtn.textContent = 'Permitir acesso admin';
+        setStatus(error.message || 'Não foi possível conceder acesso de administrador.', 'error');
+      }
+      return;
+    }
+
+    const revokeBtn = event.target.closest('.revoke-admin-btn');
+    if (revokeBtn) {
+      const session = getStoredSession();
+      if (!session?.token) {
+        window.location.href = 'login.html';
+        return;
+      }
+
+      const userName = revokeBtn.dataset.userName || 'este usuário';
+      const confirmed = window.confirm(
+        `Deseja remover todas as permissões de administrador de "${userName}"?`,
+      );
+      if (!confirmed) return;
+
+      revokeBtn.disabled = true;
+      revokeBtn.textContent = 'Removendo...';
+
+      try {
+        await callPortalAuthWithSession({
+          action: 'admin_revoke_admin_role',
+          userId: revokeBtn.dataset.userId,
+        }, session.token);
+        await loadAdminsList(session.token);
+        setStatus(`Permissões de administrador removidas de ${userName}.`, 'success');
+      } catch (error) {
+        revokeBtn.disabled = false;
+        revokeBtn.textContent = 'Remover admin';
+        setStatus(error.message || 'Não foi possível remover o administrador.', 'error');
+      }
+    }
+  });
+
+  boot();
       });
       coursesEl.appendChild(el('div', { className: 'empty' }, [
         el('p', { text: message || 'Erro ao carregar os cursos administrativos.' }),
@@ -1173,6 +1555,148 @@
       await reloadAdminCourses(session.token, 'Curso criado com sucesso.');
     } catch (error) {
       setStatus(error.message || 'Não foi possível criar o curso.', 'error');
+    }
+  });
+
+  document.getElementById('ementa-form').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const session = getStoredSession();
+    if (!session?.token) {
+      window.location.href = 'login.html';
+      return;
+    }
+
+    const nome = stripTrailingDot(document.getElementById('ementa-nome').value);
+    const ementa = document.getElementById('ementa-texto').value.trim();
+    const objetivoGeral = document.getElementById('ementa-objetivo-geral').value.trim();
+    const objetivosEspecificosIntro = document.getElementById('ementa-objetivos-intro').value.trim()
+      || 'Ao final do curso, o aluno será capaz de:';
+    const objetivosEspecificosItens = parseSpecificObjectivesInput(
+      document.getElementById('ementa-objetivos-itens').value,
+    );
+
+    if (nome.length < 3 || ementa.length < 10 || objetivoGeral.length < 10 || !objetivosEspecificosItens.length) {
+      setStatus('Preencha nome do curso, ementa, objetivo geral e ao menos um objetivo específico.', 'error');
+      return;
+    }
+
+    const submitButton = event.target.querySelector('button[type="submit"]');
+    if (submitButton) submitButton.disabled = true;
+
+    try {
+      const result = await callPortalAuthWithSession({
+        action: 'admin_create_ementa',
+        nome,
+        ementa,
+        objetivoGeral,
+        objetivosEspecificosIntro,
+        objetivosEspecificosItens,
+      }, session.token);
+
+      const createdRecord = normalizeEmentaRecord(result.ementa);
+      if (createdRecord) {
+        dynamicEmentaCourses = [...dynamicEmentaCourses.filter((c) => c.id !== createdRecord.id), createdRecord];
+        ementaCourses = mergeEmentasCatalog(staticEmentaCourses, dynamicEmentaCourses);
+        const titleSelect = document.getElementById('course-title');
+        populateCourseTitleSelect(titleSelect, titleSelect.value);
+        renderCourses(adminCourses);
+      }
+
+      event.target.reset();
+      document.getElementById('ementa-objetivos-intro').value = 'Ao final do curso, o aluno será capaz de:';
+      setStatus(`Ementa "${nome}" criada com sucesso e já disponível no catálogo.`, 'success');
+    } catch (error) {
+      setStatus(error.message || 'Não foi possível criar a ementa.', 'error');
+    } finally {
+      if (submitButton) submitButton.disabled = false;
+    }
+  });
+
+  document.getElementById('admin-lookup-form').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const session = getStoredSession();
+    if (!session?.token) {
+      window.location.href = 'login.html';
+      return;
+    }
+
+    const matriculaInput = document.getElementById('admin-matricula');
+    const matricula = matriculaInput.value.trim();
+    if (!matricula) return;
+
+    renderAdminLookupResult(null);
+    try {
+      const payload = await callPortalAuthWithSession({
+        action: 'admin_lookup_user_by_matricula',
+        matricula,
+      }, session.token);
+      renderAdminLookupResult(payload.user || null);
+      setStatus(`Usuário "${payload.user?.nome_completo}" localizado pela matrícula.`, '');
+    } catch (error) {
+      renderAdminLookupResult(null);
+      setStatus(error.message || 'Não foi possível localizar o usuário.', 'error');
+    }
+  });
+
+  document.getElementById('admin-roles-panel').addEventListener('click', async (event) => {
+    const grantBtn = event.target.closest('.grant-admin-btn');
+    if (grantBtn) {
+      const session = getStoredSession();
+      if (!session?.token) {
+        window.location.href = 'login.html';
+        return;
+      }
+
+      const userName = grantBtn.dataset.userName || 'este servidor';
+      grantBtn.disabled = true;
+      grantBtn.textContent = 'Concedendo...';
+
+      try {
+        await callPortalAuthWithSession({
+          action: 'admin_grant_admin_role',
+          userId: grantBtn.dataset.userId,
+        }, session.token);
+        renderAdminLookupResult(null);
+        document.getElementById('admin-lookup-form').reset();
+        await loadAdminsList(session.token);
+        setStatus(`Acesso de administrador concedido para ${userName}.`, 'success');
+      } catch (error) {
+        grantBtn.disabled = false;
+        grantBtn.textContent = 'Permitir acesso admin';
+        setStatus(error.message || 'Não foi possível conceder acesso de administrador.', 'error');
+      }
+      return;
+    }
+
+    const revokeBtn = event.target.closest('.revoke-admin-btn');
+    if (revokeBtn) {
+      const session = getStoredSession();
+      if (!session?.token) {
+        window.location.href = 'login.html';
+        return;
+      }
+
+      const userName = revokeBtn.dataset.userName || 'este usuário';
+      const confirmed = window.confirm(
+        `Deseja remover todas as permissões de administrador de "${userName}"?`,
+      );
+      if (!confirmed) return;
+
+      revokeBtn.disabled = true;
+      revokeBtn.textContent = 'Removendo...';
+
+      try {
+        await callPortalAuthWithSession({
+          action: 'admin_revoke_admin_role',
+          userId: revokeBtn.dataset.userId,
+        }, session.token);
+        await loadAdminsList(session.token);
+        setStatus(`Permissões de administrador removidas de ${userName}.`, 'success');
+      } catch (error) {
+        revokeBtn.disabled = false;
+        revokeBtn.textContent = 'Remover admin';
+        setStatus(error.message || 'Não foi possível remover o administrador.', 'error');
+      }
     }
   });
 

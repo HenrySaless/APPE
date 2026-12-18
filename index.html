@@ -411,7 +411,7 @@ import {
   formatRecifeTime,
   getRecifeDateParts,
 } from "./lib/date-utils.js";
-import { findEmentaCourseForTitle } from "./lib/ementas.js";
+import { findEmentaCourseForTitle, mergeEmentasCatalog } from "./lib/ementas.js";
 
 let ONLINE = [];
 let PRESENCIAL = [];
@@ -450,12 +450,13 @@ function transformCourse(record) {
 async function loadEmentasCatalog() {
   if (EMENTAS_CATALOG.length > 0) return;
   try {
-    const response = await fetch('data/cursos.json', { cache: 'no-cache' });
-    if (!response.ok) return;
-    const raw = await response.json();
-    if (Array.isArray(raw)) {
-      EMENTAS_CATALOG = raw;
-    }
+    const [staticResult, remoteResult] = await Promise.allSettled([
+      fetch('data/cursos.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : [])),
+      callPortalFunction('portal-auth', { action: 'list_ementas' }).then((p) => (Array.isArray(p?.ementas) ? p.ementas : [])),
+    ]);
+    const staticList = staticResult.status === 'fulfilled' && Array.isArray(staticResult.value) ? staticResult.value : [];
+    const dynamicList = remoteResult.status === 'fulfilled' && Array.isArray(remoteResult.value) ? remoteResult.value : [];
+    EMENTAS_CATALOG = mergeEmentasCatalog(staticList, dynamicList);
   } catch {
     // Mantem fallback seguro sem impedir a exibicao dos cursos
   }

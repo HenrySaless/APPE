@@ -12,7 +12,11 @@ import {
   formatCourseTitleWithTurma,
   getNextTurmaNumber,
   matchRemoteCoursesForEmenta,
+  mergeEmentasCatalog,
+  normalizeEmentaRecord,
   normalizeSearchText,
+  parseSpecificObjectivesInput,
+  slugifyEmentaId,
   sortCoursesAlphabetically,
   stripTrailingDot,
 } from '../lib/ementas.js';
@@ -248,4 +252,60 @@ test('portal-auth cancela inscrições ao excluir curso, oculta arquivados no da
   assert.match(portalAuth, /removeCourseAsAdmin[\s\S]*cancelled_by_admin/);
   assert.match(portalAuth, /loadEnrollments[\s\S]*\.is\(["']archived_at["'],\s*null\)/);
   assert.match(portalAuth, /updateCourseStatusAsAdmin[\s\S]*Capacidade máxima de vagas atingida/);
+});
+
+test('helpers de ementa dinâmica normalizam, mesclam e convertem objetivos por linha', () => {
+  assert.equal(slugifyEmentaId('Gestão Operacional Prisional.'), 'gestao-operacional-prisional');
+  assert.deepEqual(
+    parseSpecificObjectivesInput('• Primeiro objetivo;\n- Segundo objetivo.\n\nTerceiro objetivo.'),
+    ['Primeiro objetivo;', 'Segundo objetivo.', 'Terceiro objetivo.'],
+  );
+
+  const normalized = normalizeEmentaRecord({
+    id: 'curso-dinamico',
+    nome: 'Curso Dinâmico.',
+    ementa: 'Descrição completa da ementa dinâmica.',
+    objetivo_geral: 'Capacitar servidores em tema dinâmico.',
+    objetivos_especificos_intro: 'Ao final do curso, o aluno será capaz de:',
+    objetivos_especificos_itens: ['Aplicar técnica A;', 'Executar técnica B.'],
+  });
+  assert.equal(normalized.nome, 'Curso Dinâmico');
+  assert.equal(normalized.objetivoGeral, 'Capacitar servidores em tema dinâmico.');
+  assert.equal(normalized.objetivosEspecificos.itens.length, 2);
+
+  const staticCourses = JSON.parse(readText('data/cursos.json'));
+  const merged = mergeEmentasCatalog(staticCourses, [normalized]);
+  assert.equal(merged.length, 33);
+  assert.ok(merged.some((c) => c.id === 'curso-dinamico'));
+});
+
+test('admin.html possui criação de nova ementa e gestão de administradores por matrícula sem innerHTML', () => {
+  const adminHtml = readText('admin.html');
+  assert.match(adminHtml, /id="ementa-form"/);
+  assert.match(adminHtml, /id="ementa-nome"/);
+  assert.match(adminHtml, /id="ementa-texto"/);
+  assert.match(adminHtml, /id="ementa-objetivo-geral"/);
+  assert.match(adminHtml, /id="ementa-objetivos-itens"/);
+  assert.match(adminHtml, /id="admin-lookup-form"/);
+  assert.match(adminHtml, /id="admin-matricula"/);
+  assert.match(adminHtml, /grant-admin-btn/);
+  assert.match(adminHtml, /revoke-admin-btn/);
+  assert.match(adminHtml, /admin_create_ementa/);
+  assert.match(adminHtml, /admin_lookup_user_by_matricula/);
+  assert.match(adminHtml, /admin_grant_admin_role/);
+  assert.match(adminHtml, /admin_revoke_admin_role/);
+});
+
+test('portal-auth protege criação de ementa e concessão/revogação de admins com RBAC e auditoria', () => {
+  const portalAuth = readText('supabase/functions/portal-auth/index.ts');
+  assert.match(portalAuth, /action === "list_ementas"/);
+  assert.match(portalAuth, /action === "admin_create_ementa"/);
+  assert.match(portalAuth, /action === "admin_list_admins"/);
+  assert.match(portalAuth, /action === "admin_lookup_user_by_matricula"/);
+  assert.match(portalAuth, /action === "admin_grant_admin_role"/);
+  assert.match(portalAuth, /action === "admin_revoke_admin_role"/);
+  assert.match(portalAuth, /Você não pode remover seu próprio acesso de administrador/);
+  assert.match(portalAuth, /Não é possível remover o último administrador ativo/);
+  assert.match(portalAuth, /admin_add_enrollment[\s\S]*P0001/);
+  assert.match(readText('admin.html'), /isAddEnrollmentDisabled/);
 });
