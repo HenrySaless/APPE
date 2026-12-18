@@ -80,6 +80,20 @@ function slugifyEmentaId(value: string) {
     .replace(/^-+|-+$/g, "")
 }
 
+function parseMeetingUrl(value: unknown): { url: string | null; invalid: boolean } {
+  const raw = normalizeText(value)
+  if (!raw) return { url: null, invalid: false }
+  try {
+    const parsed = new URL(raw)
+    if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+      return { url: parsed.toString(), invalid: false }
+    }
+    return { url: null, invalid: true }
+  } catch {
+    return { url: null, invalid: true }
+  }
+}
+
 function isAuthUserAlreadyRegistered(error: unknown) {
   const message = typeof error === "object" && error !== null && "message" in error
     ? String(error.message).toLowerCase()
@@ -471,7 +485,7 @@ async function enforceRateLimit(
 async function loadEnrollments(userId: string) {
   const { data, error } = await adminClient
     .from("course_enrollments")
-    .select("course_id, course_title, course_mode, course_date, created_at")
+    .select("course_id, course_title, course_mode, course_date, google_calendar_url, created_at")
     .eq("user_id", userId)
     .eq("status", "active")
     .order("created_at", { ascending: false })
@@ -486,13 +500,78 @@ async function loadEnrollments(userId: string) {
 
   const { data: activeCourses, error: coursesError } = await adminClient
     .from("portal_courses")
-    .select("id")
+    .select("id, starts_at, meeting_url, location")
     .in("id", courseIds)
     .is("archived_at", null)
 
   if (coursesError) throw coursesError
-  const activeCourseIds = new Set((activeCourses ?? []).map((c) => c.id))
-  return rows.filter((item) => activeCourseIds.has(item.course_id))
+  const courseMap = new Map((activeCourses ?? []).map((c) => [c.id, c]))
+  return rows
+    .filter((item) => courseMap.has(item.course_id))
+    .map((item) => {
+      const course = courseMap.get(item.course_id)
+      return {
+        ...item,
+        starts_at: course?.starts_at ?? null,
+        meeting_url: course?.meeting_url ?? null,
+        course_location: course?.location ?? null,
+      }
+    })
+}
+
+async function loadWaitlist(userId: string) {
+  const { data: rows, error } = await adminClient
+    .from("course_waitlist")
+    .select("id, course_id, created_at")
+    .eq("user_id", userId)
+    .eq("status", "waiting")
+    .order("created_at", { ascending: true })
+
+  if (error) throw error
+  if (!rows?.length) return []
+
+  const courseIds = [...new Set(rows.map((r) => r.course_id))]
+  const [coursesRes, queueRes] = await Promise.all([
+    adminClient
+      .from("portal_courses")
+      .select("id, title, modality, starts_at")
+      .in("id", courseIds)
+      .eq("publication_status", "published")
+      .is("archived_at", null),
+    adminClient
+      .from("course_waitlist")
+      .select("id, course_id, created_at")
+      .in("course_id", courseIds)
+      .eq("status", "waiting")
+      .order("created_at", { ascending: true }),
+  ])
+
+  if (coursesRes.error) throw coursesRes.error
+  if (queueRes.error) throw queueRes.error
+
+  const courseMap = new Map((coursesRes.data ?? []).map((c) => [c.id, c]))
+  const positionByWaitlistId = new Map<string, number>()
+  const countsByCourse = new Map<string, number>()
+  for (const item of queueRes.data ?? []) {
+    const pos = (countsByCourse.get(item.course_id) ?? 0) + 1
+    countsByCourse.set(item.course_id, pos)
+    positionByWaitlistId.set(item.id, pos)
+  }
+
+  return rows
+    .filter((row) => courseMap.has(row.course_id))
+    .map((row) => {
+      const course = courseMap.get(row.course_id)!
+      return {
+        id: row.id,
+        course_id: row.course_id,
+        course_title: course.title,
+        course_mode: course.modality,
+        starts_at: course.starts_at,
+        position: positionByWaitlistId.get(row.id) ?? 1,
+        created_at: row.created_at,
+      }
+    })
 }
 
 async function loadCourses() {
@@ -592,16 +671,24 @@ async function loadAdminCourses() {
   }
   if (!courses.length) return []
 
-  const { data: sessionRows, error: sessionsError } = await adminClient.from("portal_course_sessions")
-    .select("id,course_id,starts_at,ends_at,location,sort_order")
-    .in("course_id", courses.map((course) => course.id))
-    .order("sort_order").order("starts_at")
+  const [{ data: sessionRows, error: sessionsError }, { data: meetingRows, error: meetingError }] = await Promise.all([
+    adminClient.from("portal_course_sessions")
+      .select("id,course_id,starts_at,ends_at,location,sort_order")
+      .in("course_id", courses.map((course) => course.id))
+      .order("sort_order").order("starts_at"),
+    adminClient.from("portal_courses")
+      .select("id,meeting_url")
+      .in("id", courses.map((course) => course.id)),
+  ])
   if (sessionsError) throw sessionsError
+  if (meetingError) throw meetingError
   const sessionsByCourse = new Map<string, NonNullable<PortalCourse["sessions"]>>()
   for (const row of sessionRows || []) sessionsByCourse.set(row.course_id, [...(sessionsByCourse.get(row.course_id) || []), row])
+  const meetingByCourse = new Map<string, string | null>((meetingRows || []).map((r) => [r.id, r.meeting_url ?? null]))
 
   return courses.map((course) => ({
     ...course,
+    meeting_url: meetingByCourse.get(course.id) ?? null,
     inscritos: groupedMap.get(course.id) ?? [],
     sessions: sessionsByCourse.get(course.id) ?? [],
   }))
@@ -784,7 +871,10 @@ Deno.serve(async (req) => {
         return jsonResponse({ authenticated: false }, { status: 401, headers: responseCors })
       }
 
-      const enrollments = await loadEnrollments(session.user.id)
+      const [enrollments, waitlist] = await Promise.all([
+        loadEnrollments(session.user.id),
+        loadWaitlist(session.user.id),
+      ])
       return jsonResponse({
         authenticated: true,
         profile: enrichProfile({
@@ -792,10 +882,102 @@ Deno.serve(async (req) => {
           metodo_login: getLoginMethodLabel(session.user.metodo_login),
         }, session.isAdmin, session.roles),
         enrollments,
+        waitlist,
         roles: session.roles,
         isAdmin: session.isAdmin,
         expiresAt: session.expiresAt,
       }, { headers: responseCors })
+    }
+
+    if (action === "user_cancel_enrollment") {
+      const { session, errorResponse } = await requireSession(req, adminClient, responseCors, { sha256: sha256Hex })
+      if (errorResponse) return errorResponse; if (!session) return jsonResponse({ error: "Sessao invalida." }, { status: 401, headers: responseCors })
+
+      const courseId = normalizeText(body.courseId)
+      if (!courseId) {
+        return jsonResponse({ error: "Curso inválido." }, { status: 400, headers: responseCors })
+      }
+
+      const { data, error } = await adminClient.rpc("portal_user_cancel_enrollment", {
+        p_user_id: session.user.id,
+        p_course_id: courseId,
+        p_request_id: requestId,
+      })
+      if (error) {
+        const msg = String(error.message || "")
+        if (error.code === "P0001" && msg) {
+          return jsonResponse({ error: msg }, { status: 409, headers: responseCors })
+        }
+        throw error
+      }
+
+      const row = Array.isArray(data) ? data[0] : data
+      const promotedCount = Number(row?.promoted_count ?? 0)
+      if (promotedCount > 0) {
+        wakeNotificationOutbox(requestId)
+      }
+
+      const [enrollments, waitlist] = await Promise.all([
+        loadEnrollments(session.user.id),
+        loadWaitlist(session.user.id),
+      ])
+
+      return jsonResponse({
+        success: true,
+        promotedCount,
+        enrollments,
+        waitlist,
+      }, { headers: responseCors })
+    }
+
+    if (action === "join_waitlist") {
+      const { session, errorResponse } = await requireSession(req, adminClient, responseCors, { sha256: sha256Hex })
+      if (errorResponse) return errorResponse; if (!session) return jsonResponse({ error: "Sessao invalida." }, { status: 401, headers: responseCors })
+
+      const courseId = normalizeText(body.courseId)
+      if (!courseId) {
+        return jsonResponse({ error: "Curso inválido." }, { status: 400, headers: responseCors })
+      }
+
+      const { data, error } = await adminClient.rpc("portal_join_course_waitlist", {
+        p_user_id: session.user.id,
+        p_course_id: courseId,
+      })
+      if (error) {
+        const msg = String(error.message || "")
+        if (error.code === "P0001" && msg) {
+          return jsonResponse({ error: msg }, { status: 409, headers: responseCors })
+        }
+        throw error
+      }
+
+      const row = Array.isArray(data) ? data[0] : data
+      const waitlist = await loadWaitlist(session.user.id)
+      return jsonResponse({
+        success: true,
+        waitlistId: row?.waitlist_id ?? null,
+        position: Number(row?.queue_position ?? 1),
+        waitlist,
+      }, { headers: responseCors })
+    }
+
+    if (action === "leave_waitlist") {
+      const { session, errorResponse } = await requireSession(req, adminClient, responseCors, { sha256: sha256Hex })
+      if (errorResponse) return errorResponse; if (!session) return jsonResponse({ error: "Sessao invalida." }, { status: 401, headers: responseCors })
+
+      const courseId = normalizeText(body.courseId)
+      if (!courseId) {
+        return jsonResponse({ error: "Curso inválido." }, { status: 400, headers: responseCors })
+      }
+
+      const { error } = await adminClient.rpc("portal_leave_course_waitlist", {
+        p_user_id: session.user.id,
+        p_course_id: courseId,
+      })
+      if (error) throw error
+
+      const waitlist = await loadWaitlist(session.user.id)
+      return jsonResponse({ success: true, waitlist }, { headers: responseCors })
     }
 
     if (action === "logout") {
@@ -1361,6 +1543,10 @@ Deno.serve(async (req) => {
       const notifyEnrolled = body.notifyEnrolled === true
       const modality = normalizeText(body.modality) || null
       const location = body.location !== undefined ? (normalizeText(body.location) || null) : null
+      const meetingParsed = body.meetingUrl !== undefined ? parseMeetingUrl(body.meetingUrl) : null
+      if (meetingParsed?.invalid) {
+        return jsonResponse({ error: "Link da aula inválido. Use uma URL iniciando com https://." }, { status: 400, headers: responseCors })
+      }
       if (modality && !["online", "presencial", "ambos"].includes(modality)) {
         return jsonResponse({ error: "Modalidade invalida." }, { status: 400, headers: responseCors })
       }
@@ -1380,6 +1566,13 @@ Deno.serve(async (req) => {
       })
       if (error) throw error
       if (!data) return jsonResponse({ error: "Curso não encontrado." }, { status: 404, headers: responseCors })
+      if (meetingParsed !== null) {
+        const { error: meetingErr } = await adminClient
+          .from("portal_courses")
+          .update({ meeting_url: meetingParsed.url })
+          .eq("id", courseId)
+        if (meetingErr) throw meetingErr
+      }
       if (notifyEnrolled) wakeNotificationOutbox(requestId)
       return jsonResponse({ success: true, notificationsQueued: notifyEnrolled }, { headers: responseCors })
     }
@@ -1463,6 +1656,10 @@ Deno.serve(async (req) => {
       const modality = normalizeText(body.modality)
       const capacityLimit = Number.parseInt(String(body.capacityLimit ?? ""), 10)
       const location = normalizeText(body.location) || null
+      const meetingParsed = parseMeetingUrl(body.meetingUrl)
+      if (meetingParsed.invalid) {
+        return jsonResponse({ error: "Link da aula inválido. Use uma URL iniciando com https://." }, { status: 400, headers: responseCors })
+      }
 
       if (!title || !description || !instructorName || !startsAt || !objectiveGeneral || !programContent || !Number.isInteger(workloadHours) || workloadHours < 1 || !sessions.length) {
         return jsonResponse({ error: "Preencha título, resumo, objetivo, conteúdo, carga horária e encontros." }, { status: 400, headers: responseCors })
@@ -1487,6 +1684,13 @@ Deno.serve(async (req) => {
         p_sessions: sessions, p_actor: session.user.id, p_request_id: requestId,
       })
       if (createError) throw createError
+      if (meetingParsed.url) {
+        const { error: meetingErr } = await adminClient
+          .from("portal_courses")
+          .update({ meeting_url: meetingParsed.url })
+          .eq("id", courseId)
+        if (meetingErr) throw meetingErr
+      }
       const { data: course, error: fetchError } = await adminClient.from("portal_courses")
         .select("id,title,description,summary,instructor_name,starts_at,modality,location,status,capacity_limit,slug,created_at,updated_at")
         .eq("id", courseId).single()
@@ -1547,6 +1751,7 @@ Deno.serve(async (req) => {
         p_course_id: courseId, p_new_capacity: capacityLimit, p_actor_user_id: session.user.id, p_reason: reason, p_request_id: requestId,
       })
       if (capacityError) throw capacityError
+      await adminClient.rpc("portal_promote_next_waitlist", { p_course_id: courseId })
       wakeNotificationOutbox(requestId)
       const { data: course, error: courseError } = await adminClient.from("portal_courses")
         .select("id,title,description,instructor_name,starts_at,modality,location,status,capacity_limit,created_at,updated_at")
@@ -1597,8 +1802,9 @@ Deno.serve(async (req) => {
 
       await touchLastLogin(user.id)
       const session = await createSession(user.id)
-      const [enrollments, roleInfo] = await Promise.all([
+      const [enrollments, waitlist, roleInfo] = await Promise.all([
         loadEnrollments(user.id),
+        loadWaitlist(user.id),
         loadUserRoles(adminClient, user.id, user.email),
       ])
 
@@ -1611,6 +1817,7 @@ Deno.serve(async (req) => {
           metodo_login: getLoginMethodLabel(user.metodo_login),
         }, roleInfo.isAdmin, roleInfo.roles),
         enrollments,
+        waitlist,
         roles: roleInfo.roles,
         isAdmin: roleInfo.isAdmin,
       }, { headers: responseCors })

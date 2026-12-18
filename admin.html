@@ -404,6 +404,12 @@
             <input id="course-location" name="location" type="text" placeholder="Opcional para online">
           </div>
 
+          <div class="field">
+            <label for="course-meeting-url">Link da aula online (opcional)</label>
+            <input id="course-meeting-url" name="meetingUrl" type="url" placeholder="https://teams.microsoft.com/...">
+            <span class="helper">Visível apenas para os servidores inscritos no dashboard e nos e-mails da turma.</span>
+          </div>
+
           <button class="btn primary" type="submit">Criar curso</button>
         </form>
       </section>
@@ -792,6 +798,7 @@
       el('label', {}, ['Carga horária (horas)', el('input', { type: 'number', name: 'workloadHours', min: '1', step: '1', value: course.workload_hours ?? '', required: true })]),
       el('label', {}, ['Modalidade', modalitySelect]),
       el('label', {}, ['Local principal', el('input', { type: 'text', name: 'location', value: course.location || '', placeholder: 'Opcional para online' })]),
+      el('label', {}, ['Link da aula online (opcional)', el('input', { type: 'url', name: 'meetingUrl', value: course.meeting_url || '', placeholder: 'https://teams.microsoft.com/...' })]),
       sessionsContainer,
       el('div', { className: 'course-admin-actions' }, [
         el('button', { type: 'button', className: 'toggle-btn add-edit-session', text: '+ Adicionar encontro' }),
@@ -1120,6 +1127,7 @@
         workloadHours: form.elements.workloadHours.value,
         modality: form.elements.modality.value,
         location: form.elements.location.value.trim(),
+        meetingUrl: form.elements.meetingUrl?.value.trim() || '',
         sessions,
         notifyEnrolled,
       }, session.token);
@@ -1548,6 +1556,7 @@
         modality: document.getElementById('course-modality').value,
         capacityLimit: document.getElementById('course-capacity-limit').value,
         location: document.getElementById('course-location').value.trim(),
+        meetingUrl: document.getElementById('course-meeting-url')?.value.trim() || '',
       }, session.token);
 
       event.target.reset();

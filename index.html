@@ -449,6 +449,7 @@ let currentFilterOnline = 'todos';
 let currentFilterPresencial = 'todos';
 let currentUser = null;
 let currentEnrollments = [];
+let currentWaitlist = [];
 
 function transformCourse(record) {
   const recifeParts = getRecifeDateParts(record.starts_at);
@@ -541,6 +542,36 @@ function goToLogin(course, page) {
     data: course.data,
   });
   window.location.href = `login.html?${params.toString()}`;
+}
+
+async function toggleWaitlist(course, page) {
+  if (catalogUnavailable || !course?.id) {
+    showFeedback('Catálogo temporariamente indisponível. Tente novamente em instantes.');
+    return;
+  }
+
+  const session = getStoredSession();
+  if (!session?.token || !currentUser) {
+    window.location.href = `login.html?redirect=${encodeURIComponent('index.html#cursos')}&curso=${encodeURIComponent(course.title)}`;
+    return;
+  }
+
+  const existing = currentWaitlist.find((w) => String(w.course_id) === String(course.id));
+  try {
+    if (existing) {
+      const payload = await callPortalAuthWithSession({ action: 'leave_waitlist', courseId: course.id }, session.token);
+      currentWaitlist = payload.waitlist || [];
+      renderCourses(page, page === 'online' ? currentFilterOnline : currentFilterPresencial);
+      showFeedback(`Você saiu da lista de espera de "${course.title}".`);
+    } else {
+      const payload = await callPortalAuthWithSession({ action: 'join_waitlist', courseId: course.id }, session.token);
+      currentWaitlist = payload.waitlist || [];
+      renderCourses(page, page === 'online' ? currentFilterOnline : currentFilterPresencial);
+      showFeedback(`Você entrou na lista de espera (${payload.position}º na fila) para "${course.title}". Se surgir vaga, sua inscrição será confirmada automaticamente.`);
+    }
+  } catch (error) {
+    showFeedback(error.message || 'Não foi possível atualizar a lista de espera.');
+  }
 }
 
 async function subscribeCourse(course, page) {
@@ -761,6 +792,7 @@ async function initPortalSession() {
     const payload = await callPortalAuthWithSession({ action: 'session' }, session.token);
     currentUser = payload.profile;
     currentEnrollments = payload.enrollments || [];
+    currentWaitlist = payload.waitlist || [];
     setStoredSession({ token: session.token, expiresAt: payload.expiresAt, profile: payload.profile, isAdmin: payload.isAdmin });
   } catch (error) {
     currentUser = null;
@@ -784,6 +816,7 @@ async function logoutPortal() {
   clearStoredSession();
   currentUser = null;
   currentEnrollments = [];
+  currentWaitlist = [];
   updateAuthBanner();
   renderCourses(currentPage, currentPage === 'online' ? currentFilterOnline : currentFilterPresencial);
   showFeedback('Sessao encerrada com sucesso.');
@@ -928,7 +961,16 @@ function renderCourses(page, filter) {
       const subscribed = isSubscribed(course);
       const courseFull = course.capacityLimit !== null && course.enrolledCount >= course.capacityLimit;
       const unavailableCourse = course.status === 'encerrado' || courseFull;
-      const actionLabel = subscribed ? 'Inscricao realizada' : unavailableCourse ? 'Vagas encerradas' : 'Inscrever-se';
+      const isFutureCourse = !course.startsAt || Date.parse(course.startsAt) > Date.now();
+      const waitlistEntry = currentWaitlist.find((w) => String(w.course_id) === String(course.id));
+      const canUseWaitlist = !subscribed && unavailableCourse && isFutureCourse;
+      const actionLabel = subscribed
+        ? 'Inscricao realizada'
+        : canUseWaitlist
+          ? (waitlistEntry ? `Na espera (#${waitlistEntry.position})` : 'Entrar na lista de espera')
+          : unavailableCourse
+            ? 'Vagas encerradas'
+            : 'Inscrever-se';
       const capacityLabel = course.capacityLimit !== null
         ? `${course.enrolledCount} / ${course.capacityLimit} vagas preenchidas`
         : `${course.enrolledCount} inscricao(oes)`;
@@ -975,9 +1017,9 @@ function renderCourses(page, filter) {
         type: 'button',
         className: 'course-enroll',
         text: actionLabel,
-        disabled: subscribed || unavailableCourse,
+        disabled: subscribed || (unavailableCourse && !canUseWaitlist),
         on: {
-          click: () => subscribeCourse(course, page),
+          click: () => (canUseWaitlist ? toggleWaitlist(course, page) : subscribeCourse(course, page)),
         },
       });
 

@@ -358,3 +358,33 @@ test('Onda 1: automações pg_cron, lembrete 24h e workflow CI/CD estão configu
   assert.match(workflow, /node --test test\/\*\.test\.js/);
   assert.match(workflow, /supabase functions deploy portal-auth/);
 });
+
+test('Onda 2: cancelamento pelo servidor, lista de espera automática e link da aula estão configurados', () => {
+  const migration = readText('supabase/migrations/20261218101500_wave2_self_cancel_waitlist_meeting_url.sql');
+  const portalAuth = readText('supabase/functions/portal-auth/index.ts');
+  const notif = readText('supabase/functions/portal-notifications/index.ts');
+  const dashboard = readText('dashboard.html');
+  const indexHtml = readText('index.html');
+  const adminHtml = readText('admin.html');
+
+  assert.match(migration, /create table if not exists public\.course_waitlist/);
+  assert.match(migration, /portal_promote_next_waitlist/);
+  assert.match(migration, /portal_join_course_waitlist/);
+  assert.match(migration, /portal_leave_course_waitlist/);
+  assert.match(migration, /portal_user_cancel_enrollment/);
+  assert.match(migration, /add column if not exists meeting_url/);
+
+  assert.match(portalAuth, /action === "user_cancel_enrollment"/);
+  assert.match(portalAuth, /action === "join_waitlist"/);
+  assert.match(portalAuth, /action === "leave_waitlist"/);
+  assert.match(portalAuth, /parseMeetingUrl/);
+
+  assert.match(notif, /waitlist_promoted/);
+  assert.match(notif, /meetingUrl/);
+
+  assert.match(dashboard, /cancel-enrollment-btn/);
+  assert.match(dashboard, /leave-waitlist-btn/);
+  assert.match(dashboard, /Acessar aula online/);
+  assert.match(indexHtml, /Entrar na lista de espera/);
+  assert.match(adminHtml, /id="course-meeting-url"/);
+});

@@ -22,10 +22,19 @@
   .label { font-size: 0.76rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
   .value { font-weight: 700; margin-top: 0.2rem; }
   .enrollment-list { display: grid; gap: 0.6rem; }
-  .course { padding: 0.8rem; border-radius: 12px; border: 1px solid rgba(28,31,107,0.12); background: #fff; }
-  .course strong { color: var(--navy); display: block; margin-bottom: 0.2rem; }
+  .course { padding: 0.9rem; border-radius: 12px; border: 1px solid rgba(28,31,107,0.12); background: #fff; display: grid; gap: 0.35rem; }
+  .course strong, .course-title-link { color: var(--navy); display: inline-block; font-weight: 700; text-decoration: none; }
+  .course-title-link:hover { text-decoration: underline; }
+  .course-actions-row { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.45rem; }
+  .mini-btn { display: inline-flex; align-items: center; padding: 0.45rem 0.75rem; border-radius: 8px; border: 1px solid var(--line); background: #fff; color: var(--navy); font-size: 0.82rem; font-weight: 700; text-decoration: none; cursor: pointer; }
+  .mini-btn.primary { background: var(--navy); border-color: var(--navy); color: #fff; }
+  .mini-btn.danger { background: rgba(192,41,42,0.08); border-color: rgba(192,41,42,0.2); color: var(--red); }
+  .mini-btn:disabled { opacity: 0.55; cursor: wait; }
+  .waitlist-badge { display: inline-flex; width: fit-content; padding: 0.25rem 0.65rem; border-radius: 999px; background: rgba(184,134,11,0.12); color: #8a6405; font-size: 0.78rem; font-weight: 700; }
   .empty { color: var(--muted); }
   .status { margin-top: 0.8rem; color: var(--muted); }
+  .status.error { color: var(--red); font-weight: 600; }
+  .status.success { color: #166534; font-weight: 600; }
 </style>
 </head>
 <body>
@@ -50,14 +59,44 @@
       <div class="enrollment-list" id="enrollments"></div>
       <p class="status" id="status"></p>
     </section>
+
+    <section class="panel" id="waitlist-panel">
+      <h2>Minha lista de espera</h2>
+      <div class="enrollment-list" id="waitlist"></div>
+    </section>
   </main>
 
 <script src="appe.config.js"></script>
 <script type="module">
-  import { callPortalAuthWithSession, getLoginMethodLabel } from "./lib/portal-auth.js";
+  import { callPortalAuth, callPortalAuthWithSession, getLoginMethodLabel } from "./lib/portal-auth.js";
   import { getStoredSession, setStoredSession, clearStoredSession } from "./lib/portal-session.js";
   import { clearChildren, el } from "./lib/dom.js";
   import { formatRecifeDateTime } from "./lib/date-utils.js";
+  import { findEmentaCourseForTitle, mergeEmentasCatalog } from "./lib/ementas.js";
+
+  let ementasCatalog = [];
+  let activeEnrollments = [];
+  let activeWaitlist = [];
+
+  function setStatusMessage(message, type = '') {
+    const statusEl = document.getElementById('status');
+    statusEl.textContent = message;
+    statusEl.className = `status${type ? ` ${type}` : ''}`;
+  }
+
+  async function loadEmentasCatalog() {
+    try {
+      const [staticRes, remoteRes] = await Promise.allSettled([
+        fetch('data/cursos.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : [])),
+        callPortalAuth({ action: 'list_ementas' }).then((p) => (Array.isArray(p?.ementas) ? p.ementas : [])),
+      ]);
+      const staticList = staticRes.status === 'fulfilled' && Array.isArray(staticRes.value) ? staticRes.value : [];
+      const dynamicList = remoteRes.status === 'fulfilled' && Array.isArray(remoteRes.value) ? remoteRes.value : [];
+      ementasCatalog = mergeEmentasCatalog(staticList, dynamicList);
+    } catch {
+      ementasCatalog = [];
+    }
+  }
 
   function renderProfile(profile) {
     const entries = [
@@ -84,22 +123,110 @@
     adminLink.style.display = profile.isAdmin ? 'inline-flex' : 'none';
   }
 
+  function getEmentaHref(courseTitle) {
+    const matched = findEmentaCourseForTitle(courseTitle, ementasCatalog);
+    return matched ? `ementas.html#${encodeURIComponent(matched.id)}` : 'ementas.html';
+  }
+
   function renderEnrollments(enrollments) {
+    activeEnrollments = Array.isArray(enrollments) ? enrollments : [];
     const container = document.getElementById('enrollments');
     clearChildren(container);
 
-    if (!enrollments.length) {
+    if (!activeEnrollments.length) {
       container.appendChild(el('p', { className: 'empty', text: 'Nenhuma inscrição registrada ainda.' }));
       return;
     }
 
-    for (const item of enrollments) {
+    for (const item of activeEnrollments) {
+      const canCancel = !item.starts_at || Date.parse(item.starts_at) > Date.now();
+      const actionButtons = [
+        el('a', {
+          className: 'mini-btn',
+          href: getEmentaHref(item.course_title),
+          text: 'Ver ementa',
+        }),
+      ];
+
+      if (item.meeting_url) {
+        actionButtons.push(
+          el('a', {
+            className: 'mini-btn primary',
+            href: item.meeting_url,
+            text: 'Acessar aula online',
+            attrs: { target: '_blank', rel: 'noreferrer noopener' },
+          }),
+        );
+      }
+
+      if (item.google_calendar_url) {
+        actionButtons.push(
+          el('a', {
+            className: 'mini-btn',
+            href: item.google_calendar_url,
+            text: 'Google Agenda',
+            attrs: { target: '_blank', rel: 'noreferrer noopener' },
+          }),
+        );
+      }
+
+      if (canCancel) {
+        actionButtons.push(
+          el('button', {
+            type: 'button',
+            className: 'mini-btn danger cancel-enrollment-btn',
+            text: 'Cancelar inscrição',
+            dataset: {
+              courseId: item.course_id,
+              courseTitle: item.course_title,
+            },
+          }),
+        );
+      }
+
+      const cardChildren = [
+        el('a', { className: 'course-title-link', href: getEmentaHref(item.course_title), text: item.course_title }),
+        el('div', { text: `Modalidade: ${item.course_mode}` }),
+        el('div', { text: `Data: ${item.course_date}` }),
+      ];
+      if (item.course_location) {
+        cardChildren.push(el('div', { text: `Local: ${item.course_location}` }));
+      }
+      cardChildren.push(el('div', { className: 'course-actions-row' }, actionButtons));
+
+      container.appendChild(el('article', { className: 'course' }, cardChildren));
+    }
+  }
+
+  function renderWaitlist(waitlist) {
+    activeWaitlist = Array.isArray(waitlist) ? waitlist : [];
+    const container = document.getElementById('waitlist');
+    clearChildren(container);
+
+    if (!activeWaitlist.length) {
+      container.appendChild(el('p', { className: 'empty', text: 'Você não está em nenhuma lista de espera.' }));
+      return;
+    }
+
+    for (const item of activeWaitlist) {
       container.appendChild(
         el('article', { className: 'course' }, [
-          el('strong', { text: item.course_title }),
+          el('span', { className: 'waitlist-badge', text: `${item.position}º na fila de espera` }),
+          el('a', { className: 'course-title-link', href: getEmentaHref(item.course_title), text: item.course_title }),
           el('div', { text: `Modalidade: ${item.course_mode}` }),
-          el('div', { text: `Data: ${item.course_date}` }),
-        ])
+          item.starts_at ? el('div', { text: `Início: ${formatRecifeDateTime(item.starts_at)}` }) : null,
+          el('div', { className: 'course-actions-row' }, [
+            el('button', {
+              type: 'button',
+              className: 'mini-btn danger leave-waitlist-btn',
+              text: 'Sair da lista de espera',
+              dataset: {
+                courseId: item.course_id,
+                courseTitle: item.course_title,
+              },
+            }),
+          ]),
+        ]),
       );
     }
   }
@@ -112,16 +239,77 @@
     }
 
     try {
-      const payload = await callPortalAuthWithSession({ action: 'session' }, session.token);
+      const [, payload] = await Promise.all([
+        loadEmentasCatalog(),
+        callPortalAuthWithSession({ action: 'session' }, session.token),
+      ]);
       renderProfile(payload.profile);
       renderEnrollments(payload.enrollments || []);
+      renderWaitlist(payload.waitlist || []);
       setStoredSession({ token: session.token, expiresAt: payload.expiresAt, profile: payload.profile, isAdmin: payload.isAdmin });
-      document.getElementById('status').textContent = `Sessão válida até ${formatRecifeDateTime(payload.expiresAt)}.`;
+      setStatusMessage(`Sessão válida até ${formatRecifeDateTime(payload.expiresAt)}.`);
     } catch (error) {
       clearStoredSession();
       window.location.href = 'login.html';
     }
   }
+
+  document.getElementById('enrollments').addEventListener('click', async (event) => {
+    const cancelBtn = event.target.closest('.cancel-enrollment-btn');
+    if (!cancelBtn) return;
+    const session = getStoredSession();
+    if (!session?.token) {
+      window.location.href = 'login.html';
+      return;
+    }
+
+    const courseTitle = cancelBtn.dataset.courseTitle || 'este curso';
+    if (!window.confirm(`Deseja cancelar sua inscrição em "${courseTitle}"? Sua vaga poderá ser liberada automaticamente para o próximo da lista de espera.`)) {
+      return;
+    }
+
+    cancelBtn.disabled = true;
+    cancelBtn.textContent = 'Cancelando...';
+    try {
+      const payload = await callPortalAuthWithSession({
+        action: 'user_cancel_enrollment',
+        courseId: cancelBtn.dataset.courseId,
+      }, session.token);
+      renderEnrollments(payload.enrollments || []);
+      renderWaitlist(payload.waitlist || []);
+      setStatusMessage(`Inscrição em "${courseTitle}" cancelada com sucesso.`, 'success');
+    } catch (error) {
+      cancelBtn.disabled = false;
+      cancelBtn.textContent = 'Cancelar inscrição';
+      setStatusMessage(error.message || 'Não foi possível cancelar a inscrição.', 'error');
+    }
+  });
+
+  document.getElementById('waitlist').addEventListener('click', async (event) => {
+    const leaveBtn = event.target.closest('.leave-waitlist-btn');
+    if (!leaveBtn) return;
+    const session = getStoredSession();
+    if (!session?.token) {
+      window.location.href = 'login.html';
+      return;
+    }
+
+    const courseTitle = leaveBtn.dataset.courseTitle || 'este curso';
+    leaveBtn.disabled = true;
+    leaveBtn.textContent = 'Saindo...';
+    try {
+      const payload = await callPortalAuthWithSession({
+        action: 'leave_waitlist',
+        courseId: leaveBtn.dataset.courseId,
+      }, session.token);
+      renderWaitlist(payload.waitlist || []);
+      setStatusMessage(`Você saiu da lista de espera de "${courseTitle}".`, 'success');
+    } catch (error) {
+      leaveBtn.disabled = false;
+      leaveBtn.textContent = 'Sair da lista de espera';
+      setStatusMessage(error.message || 'Não foi possível sair da lista de espera.', 'error');
+    }
+  });
 
   document.getElementById('logout-btn').addEventListener('click', async () => {
     const session = getStoredSession();

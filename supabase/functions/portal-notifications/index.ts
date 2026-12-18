@@ -19,21 +19,26 @@ Deno.serve(async (req) => {
       const title = String(payload.courseTitle || "curso APPE")
       const reason = String(payload.reason || "Sua inscrição foi atualizada no portal APPE.")
       const isConfirmation = message.event_type === "enrollment_confirmation" || message.event_type === "admin_enrollment_added"
+      const isWaitlistPromoted = message.event_type === "waitlist_promoted"
       const isCourseUpdate = message.event_type === "course_updated"
       const isReminder = message.event_type === "course_reminder_24h"
       const bodyLead = isConfirmation
         ? "Sua inscrição foi confirmada"
-        : isReminder
-          ? "Lembrete: seu curso começa em breve (em cerca de 24 horas)"
-          : escapeHtml(reason)
+        : isWaitlistPromoted
+          ? "Vaga liberada na lista de espera! Sua inscrição foi confirmada automaticamente"
+          : isReminder
+            ? "Lembrete: seu curso começa em breve (em cerca de 24 horas)"
+            : escapeHtml(reason)
       const subjectPrefix = isConfirmation
         ? "Confirmação de inscrição"
-        : isReminder
-          ? "Lembrete de curso amanhã"
-          : isCourseUpdate
-            ? "Atualização de curso"
-            : "Atualização de inscrição"
-      const html = `<p>Olá, ${escapeHtml(message.recipient_name)}.</p><p>${bodyLead}.</p><p><strong>${escapeHtml(title)}</strong></p>${payload.courseDate ? `<p>Encontro: ${escapeHtml(payload.courseDate)}</p>` : ""}${payload.location ? `<p>Local: ${escapeHtml(payload.location)}</p>` : ""}${payload.calendarUrl ? `<p><a href="${escapeHtml(payload.calendarUrl)}">Adicionar ao Google Agenda</a></p>` : ""}<p>Academia de Polícia Penal de Pernambuco</p>`
+        : isWaitlistPromoted
+          ? "Vaga liberada! Inscrição confirmada"
+          : isReminder
+            ? "Lembrete de curso amanhã"
+            : isCourseUpdate
+              ? "Atualização de curso"
+              : "Atualização de inscrição"
+      const html = `<p>Olá, ${escapeHtml(message.recipient_name)}.</p><p>${bodyLead}.</p><p><strong>${escapeHtml(title)}</strong></p>${payload.courseDate ? `<p>Encontro: ${escapeHtml(payload.courseDate)}</p>` : ""}${payload.location ? `<p>Local: ${escapeHtml(payload.location)}</p>` : ""}${payload.meetingUrl ? `<p><a href="${escapeHtml(payload.meetingUrl)}">Acessar sala da aula online</a></p>` : ""}${payload.calendarUrl ? `<p><a href="${escapeHtml(payload.calendarUrl)}">Adicionar ao Google Agenda</a></p>` : ""}<p>Academia de Polícia Penal de Pernambuco</p>`
       let sentOk = false
       let sendError = ""
       try {
@@ -41,7 +46,7 @@ Deno.serve(async (req) => {
           to: [{ email: message.recipient_email, name: message.recipient_name }],
           subject: `${subjectPrefix} - ${title}`,
           html,
-          text: `${isConfirmation ? "Sua inscrição foi confirmada." : isReminder ? "Lembrete: seu curso começa em cerca de 24 horas." : reason}\n\n${title}`,
+          text: `${isConfirmation ? "Sua inscrição foi confirmada." : isWaitlistPromoted ? "Vaga liberada na lista de espera! Sua inscrição foi confirmada." : isReminder ? "Lembrete: seu curso começa em cerca de 24 horas." : reason}\n\n${title}`,
           tags: ["portal-notification", message.event_type],
         })
         sentOk = result.delivered === true
