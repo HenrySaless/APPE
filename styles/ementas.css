@@ -1,5 +1,6 @@
 :root {
-  color-scheme: light;
+  color-scheme: only light;
+  forced-color-adjust: none;
   --appe-navy: #1c1f6b;
   --appe-deep: #0f1147;
   --appe-red: #c0292a;

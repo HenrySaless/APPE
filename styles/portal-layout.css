@@ -1,4 +1,6 @@
 :root {
+  color-scheme: only light;
+  forced-color-adjust: none;
   --navy: #1c1f6b;
   --red: #c0292a;
   --paper: #f7f3ec;
@@ -16,7 +18,8 @@
 body {
   min-height: 100vh;
   font-family: "DM Sans", sans-serif;
-  background: linear-gradient(140deg, #0f1147 0%, #20124d 50%, #3b1212 100%);
+  background-color: #0f1147;
+  background-image: linear-gradient(140deg, #0f1147 0%, #20124d 50%, #3b1212 100%);
   color: var(--text);
   padding: 2rem 1rem;
 }

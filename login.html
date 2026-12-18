@@ -3,6 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="only light">
+<meta name="supported-color-schemes" content="only light">
 <meta name="theme-color" content="#1C1F6B">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="IMG/APPE LOGO.png">
@@ -11,6 +13,8 @@
 <style>
   *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
   :root {
+    color-scheme: only light;
+    forced-color-adjust: none;
     --red: #c0292a;
     --red-soft: rgba(192,41,42,0.12);
     --navy: #1c1f6b;
@@ -27,7 +31,8 @@
     min-height: 100vh;
     font-family: 'DM Sans', sans-serif;
     color: var(--text);
-    background:
+    background-color: var(--navy-dark);
+    background-image:
       radial-gradient(circle at top left, rgba(212,160,23,0.22), transparent 25%),
       radial-gradient(circle at bottom right, rgba(192,41,42,0.18), transparent 30%),
       linear-gradient(135deg, var(--navy-dark) 0%, #1a2058 42%, #3b1212 100%);

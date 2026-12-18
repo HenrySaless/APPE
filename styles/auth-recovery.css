@@ -1,4 +1,6 @@
 :root {
+  color-scheme: only light;
+  forced-color-adjust: none;
   --navy: #1c1f6b;
   --navy-dark: #0f1147;
   --red: #c0292a;
@@ -27,7 +29,8 @@ body {
   min-height: 100vh;
   font-family: "DM Sans", sans-serif;
   color: var(--text);
-  background:
+  background-color: var(--navy-dark);
+  background-image:
     radial-gradient(circle at top left, rgba(212, 160, 23, 0.22), transparent 24%),
     radial-gradient(circle at bottom right, rgba(192, 41, 42, 0.18), transparent 28%),
     linear-gradient(135deg, var(--navy-dark) 0%, #1a2058 48%, #351313 100%);
